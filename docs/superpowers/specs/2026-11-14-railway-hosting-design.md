@@ -1,6 +1,6 @@
 # Railway hosting — piece 1: the foundation
 
-**Status:** draft v2 (builder check done, Matt's answers in), awaiting Matt's approval
+**Status:** approved by Matt 2026-11-14 (v2)
 **Date:** 2026-11-14
 **Owner:** Matt Fanning
 **Branch:** `feat/railway-hosting` (worktree `~/Trading-Algo-railway`)
