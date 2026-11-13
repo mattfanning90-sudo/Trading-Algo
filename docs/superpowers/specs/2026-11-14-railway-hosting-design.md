@@ -164,9 +164,17 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
   JSON-alongside-the-database copy stops (the BACKLOG item "SQLite the sole
   source of truth" is done for Postgres mode). File mode keeps both, so nothing
   changes locally or in tests.
+- Who owns which document *(my call, from the builder check)*:
+  - **Worker-owned** (written by the scheduled jobs): books, champions, swarm
+    logs, FX backtest caches, `job_runs`. Postgres is their source of truth.
+  - **Git-owned** (produced off Railway): the equity backtest cache
+    (`backtest.yml`), permutation-test results (committed by hand), run
+    manifests and the experiment ledger (research runs). The worker imports
+    these from `main` when they change and never writes them back, so the
+    nightly export cannot overwrite them (no second writer).
 - Locking: when on Postgres, `account_lock` uses a Postgres advisory lock (a
-  lock held by the database, so it works across machines), not a file lock. A
-  manual run from a laptop against the Railway database is then safe too.
+  lock held by the database, so it works for any process that connects), not a
+  file lock. Manual runs therefore stay safe alongside the scheduler.
 - The website connects with a read-only database login that can write only the
   website-memory table *(my call: makes "the website can't change a book" a
   database rule, not just a code habit).*
@@ -203,6 +211,15 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 - The market-data cache sits on the worker's own disk and survives between runs
   (better than GitHub, which restored it from a cache each run). Losing it on a
   redeploy only means one slower run.
+- Trained models do **not** carry over between nights: the nightly FX job
+  clears them before retraining, so a failed retrain falls back to the
+  technical agents exactly as on GitHub, where models are never kept
+  (`.gitignore:32` `trading_algo/forex/models/*.json`) *(my call, from the
+  builder check: a warm worker silently reusing yesterday's model would be a
+  behaviour change).*
+- Manual and admin work (import, export, `state_repair`, an off-schedule run)
+  happens inside the worker through Railway's shell (`railway ssh`), never
+  from a laptop. That keeps the database off the internet *(my call)*.
 
 ### 5.4 The website
 - The existing built-in Python web server, listening on `0.0.0.0:$PORT`.
@@ -225,9 +242,17 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 
 ### 5.5 Backups and history
 - Railway's Postgres backups: daily, weekly and monthly all switched on.
-- Nightly export: after the FX nightly run, the worker writes every book and
-  document back out as `state/*.json` in today's format and commits it to
-  `main` (one commit a day, `[skip ci]`). This keeps:
+- Nightly export: after the FX nightly run, the worker writes every
+  worker-owned book and document back out in exactly today's format and
+  commits it to `main` (one commit a day, `[skip ci]`). "Today's format" means
+  the JSON files **and** the two SQLite files (`state/paper_books.db`,
+  `state/fx_books.db`). The books load SQLite first and fall back to JSON only
+  when there is no row (`paper_trade.py:77`
+  `state = storage.db_load(_db_path(), account)`; `forex/fx_book.py:99` the
+  same). An export without them would leave stale rows in git, and a return to
+  GitHub would silently roll every book back to switch day. Every GitHub run
+  already commits these files today, so this is no new kind of commit. This
+  keeps:
   - git history as the long-term record;
   - an off-Railway copy;
   - the Mac app's GitHub sync working (daily instead of per run);
@@ -241,9 +266,8 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 - The schedules in the five book-writing workflows are removed and the
   workflows disabled. Restoring them is the rollback path (5.7).
 - The tests and the heavy research jobs stay as they are.
-- GitHub Pages stops getting book updates. It is replaced by one page linking
-  to the Railway site *(my call: otherwise it would show a frozen, outdated
-  copy as if it were current)*.
+- GitHub Pages: **pending Q1 in section 7.** Whatever happens, it must never
+  show a frozen copy as if it were current.
 - `backtest.yml` writes `state/backtest_equity.json` today. After the move the
   worker imports that file into Postgres when it changes on `main`, so the
   website's backtest tab stays fed *(my call; the builder may choose a
@@ -253,7 +277,8 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 1. **Backup first.** Tag `main` as `pre-railway`. Its `state/` is the backup.
 2. **Two-way conversion, tested.** `storage import` (files → Postgres) and
    `storage export` (Postgres → files). Test: import `main`'s `state/`, export
-   it, compare. Every book and document must come back equal (same JSON).
+   it, compare. Every book and document must come back equal (same JSON), and
+   the exported SQLite files must load the same books as the JSON.
 3. **Trial week.** Railway runs in trial mode against its own copy of the books
    for at least 3 weekdays while GitHub stays owner. In trial mode alerts are
    switched off and nothing is committed to git. The trial books are thrown
@@ -286,7 +311,8 @@ job as missed.
 - AC2. The storage tests run against both backends and pass on both (Postgres
   tests skip cleanly when no Postgres is available, and run in CI).
 - AC3. Importing `main`'s `state/` and exporting it again gives equal JSON for
-  every book and document.
+  every book and document, and `paper_trade.load_state` / `fx_book` load the
+  same book from the exported SQLite files as from the exported JSON.
 - AC4. In Postgres mode, a full synthetic daily cycle reads and writes nothing
   under `state/` (proven with an empty, read-only state directory). The image
   contains no `state/` directory.
@@ -304,7 +330,38 @@ job as missed.
   weekday, and its `state/` equals a fresh export from Postgres.
 
 ## 7. Open for Matt
-- *(Filled in after the builder check.)*
+Raised by the builder check (2026-11-14). Each one changes what gets built.
+
+- **Q1. The public site.** Today `scripts/build_site.sh` publishes more than
+  the terminal view: the FX candlestick pages with "why" callouts, How it
+  works, the walkthrough, and the news section. It is public, so anyone with
+  the link can see it (the partner's FX book included). 5.6 currently replaces
+  it with a link page. Options:
+  - **(a)** Keep it public, rebuilt once a day from the nightly export by a
+    small GitHub job: nothing lost, no porting, no new exposure since the repo
+    is public anyway. *(Recommended.)*
+  - **(b)** Drop it: everything goes private behind the one login.
+  - **(c)** Port those pages into the Railway site: most scope.
+- **Q2. The Mac app.** After the move its job-health panel would show every job
+  as missed. Options:
+  - **(a)** Turn the Mac app into a window onto the Railway site: one set of
+    screens, always live, no GitHub sync. *(Recommended.)*
+  - **(b)** Keep its own data path and read run history from the nightly
+    export (up to a day old).
+
+  Either way the change touches `feat/mac-dashboard`, which another session is
+  editing now, so it waits until that work lands.
+- **Q3. Running on time changes which prices some runs see.**
+  - The equity run treats the newest bar as today (`paper_trade.py:1099`
+    `today = prices.index[-1].strftime("%Y-%m-%d")`). GitHub's late equity runs
+    (01:23–03:43 UTC) landed during the next ASX trading day, so they **likely**
+    priced the ASX sleeve on a half-finished day. At 21:30 UTC every market is
+    closed and every bar is complete. This is likely, not yet confirmed; the
+    trial will confirm it.
+  - FX at 23:00 sees a different daily bar than it did at ~03:00.
+
+  This is a correction, not a strategy change, but it does change results. The
+  question: record it as a known, accepted difference? *(Recommended.)*
 
 ## 8. Left to the builder
 - Module and file names; table definitions; the Dockerfile and Railway config.
