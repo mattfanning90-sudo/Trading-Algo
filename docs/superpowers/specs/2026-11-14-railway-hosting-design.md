@@ -1,6 +1,6 @@
 # Railway hosting — piece 1: the foundation
 
-**Status:** draft, awaiting Matt's approval
+**Status:** draft v2 (builder check done, Matt's answers in), awaiting Matt's approval
 **Date:** 2026-11-14
 **Owner:** Matt Fanning
 **Branch:** `feat/railway-hosting` (worktree `~/Trading-Algo-railway`)
@@ -52,6 +52,13 @@ web service that can grow.
 - G4. Nothing about the strategy changes. Same commands, same UTC schedule, same
   costs, same decisions given the same data. Only *where* and *how punctually*
   it runs changes.
+  - **Known, accepted difference (Matt, 2026-11-14: "we need more accurate"):**
+    running on time changes which prices some runs see. GitHub's late equity
+    runs (01:23–03:43 UTC) likely valued the ASX sleeve on a half-finished
+    trading day (`paper_trade.py:1099` treats the newest bar as today). At
+    21:30 UTC every market is closed and every bar is final. FX at 23:00 sees a
+    different daily bar than at ~03:00. The trial (5.7 step 3) confirms whether
+    the half-day pricing really happened and records the answer.
 - G5. Nothing can be lost: Railway's own daily database backups, plus a nightly
   export of every book to `state/` in git (today's format), plus a rehearsed way
   back to GitHub.
@@ -266,8 +273,16 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 - The schedules in the five book-writing workflows are removed and the
   workflows disabled. Restoring them is the rollback path (5.7).
 - The tests and the heavy research jobs stay as they are.
-- GitHub Pages: **pending Q1 in section 7.** Whatever happens, it must never
-  show a frozen copy as if it were current.
+- GitHub Pages **stays public (Matt, 2026-11-14)**. Everything
+  `scripts/build_site.sh` publishes today is kept: terminal views, FX
+  candlestick pages with "why" callouts, How it works, the walkthrough and the
+  news section. The site-building steps move out of the book workflows into one
+  small GitHub job that rebuilds the site from the nightly export, once a day.
+  - The trigger is the builder's choice. Note that the export commit carries
+    `[skip ci]`, which suppresses push triggers.
+  - `NEWS_API_KEY` stays a GitHub secret for this job.
+  - The site must say how old its data is, so it never passes a day-old copy
+    off as live.
 - `backtest.yml` writes `state/backtest_equity.json` today. After the move the
   worker imports that file into Postgres when it changes on `main`, so the
   website's backtest tab stays fed *(my call; the builder may choose a
@@ -298,10 +313,16 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
    workflows. Rehearsal: run one daily cycle locally against the exported files
    and confirm it carries on without errors.
 
-### 5.8 The Mac app *(open — see 7)*
-After the move, the Mac app still reads books from `main` (daily instead of per
-run), but its job-health panel reads GitHub's run list, which would show every
-job as missed.
+### 5.8 The Mac app: retired (Matt, 2026-11-14)
+The website replaces it. Piece 1 makes no changes to the Mac app.
+- After the switch its job-health panel will show every job as missed. That is
+  expected, not a fault.
+- Deleting its code (`trading_algo/home/` launcher, GitHub sync, pywebview
+  window) is a separate decision.
+- The website still uses the parts it needs from that branch: the screens
+  (`static/home.*`, `blocks.js`, the book screens), the data behind them
+  (`dashboard/home.py`, `book_*`), and the "already seen" logic, which moves
+  into the database (5.4).
 
 ## 6. Acceptance criteria
 
@@ -329,39 +350,12 @@ job as missed.
 - AC10. After the switch, the nightly export commit lands on `main` every
   weekday, and its `state/` equals a fresh export from Postgres.
 
-## 7. Open for Matt
-Raised by the builder check (2026-11-14). Each one changes what gets built.
-
-- **Q1. The public site.** Today `scripts/build_site.sh` publishes more than
-  the terminal view: the FX candlestick pages with "why" callouts, How it
-  works, the walkthrough, and the news section. It is public, so anyone with
-  the link can see it (the partner's FX book included). 5.6 currently replaces
-  it with a link page. Options:
-  - **(a)** Keep it public, rebuilt once a day from the nightly export by a
-    small GitHub job: nothing lost, no porting, no new exposure since the repo
-    is public anyway. *(Recommended.)*
-  - **(b)** Drop it: everything goes private behind the one login.
-  - **(c)** Port those pages into the Railway site: most scope.
-- **Q2. The Mac app.** After the move its job-health panel would show every job
-  as missed. Options:
-  - **(a)** Turn the Mac app into a window onto the Railway site: one set of
-    screens, always live, no GitHub sync. *(Recommended.)*
-  - **(b)** Keep its own data path and read run history from the nightly
-    export (up to a day old).
-
-  Either way the change touches `feat/mac-dashboard`, which another session is
-  editing now, so it waits until that work lands.
-- **Q3. Running on time changes which prices some runs see.**
-  - The equity run treats the newest bar as today (`paper_trade.py:1099`
-    `today = prices.index[-1].strftime("%Y-%m-%d")`). GitHub's late equity runs
-    (01:23–03:43 UTC) landed during the next ASX trading day, so they **likely**
-    priced the ASX sleeve on a half-finished day. At 21:30 UTC every market is
-    closed and every bar is complete. This is likely, not yet confirmed; the
-    trial will confirm it.
-  - FX at 23:00 sees a different daily bar than it did at ~03:00.
-
-  This is a correction, not a strategy change, but it does change results. The
-  question: record it as a known, accepted difference? *(Recommended.)*
+## 7. Decided by Matt after the builder check (2026-11-14)
+- **Public site:** stays public, rebuilt daily from the nightly export (5.6).
+  Matt: "public fine".
+- **Mac app:** retired; the website replaces it (5.8). Matt: "decline mac app".
+- **On-time runs change some results:** accepted as a known difference (G4).
+  Matt: "yes ok we need more accurate".
 
 ## 8. Left to the builder
 - Module and file names; table definitions; the Dockerfile and Railway config.
