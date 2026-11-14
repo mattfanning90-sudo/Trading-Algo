@@ -202,12 +202,12 @@ def run_job(job: Job, slot: datetime, *, conn=None, python: str = sys.executable
     except errors.UniqueViolation:
         return None
     except psycopg.OperationalError as exc:
-        reason = f"database unreachable: {exc}".strip()
+        unreachable = f"database unreachable: {exc}".strip()
         notifications.notify(
             "worker_db_unreachable",
             f"The {job.name} job due {_when(slot)} did not run because the database could not be reached.",
             level="error", job=job.name, slot=slot.isoformat())
-        return RunResult("failed", None, reason)
+        return RunResult("failed", None, unreachable)
 
     log = _Log(job.name, _secret_values(env))
     status = "failed"
