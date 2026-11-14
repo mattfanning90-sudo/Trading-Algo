@@ -295,7 +295,7 @@ def test_waiters_share_the_leaders_failure():
     def visit():
         try:
             price_cache.region_data(REGION_US, False, loader=failing)
-        except RuntimeError as exc:
+        except (RuntimeError, price_cache.PriceUnavailable) as exc:
             errors.append(exc)
     ts = [threading.Thread(target=visit) for _ in range(5)]
     t0 = time.monotonic()
@@ -317,7 +317,7 @@ def test_no_new_download_for_60s_after_a_failure():
     clock = lambda: now[0]  # noqa: E731
     for dt in (0, 5, 59):
         now[0] = 100.0 + dt
-        with pytest.raises(RuntimeError):
+        with pytest.raises((RuntimeError, price_cache.PriceUnavailable)):
             price_cache.region_data(REGION_US, False, loader=failing, clock=clock)
     assert len(calls) == 1
     now[0] = 100.0 + 61
@@ -361,7 +361,7 @@ def test_fx_table_follows_the_same_rules(monkeypatch):
         raise RuntimeError("down")
     monkeypatch.setattr(fx, "load_fx", failing)
     for _ in range(3):
-        with pytest.raises(RuntimeError):
+        with pytest.raises((RuntimeError, price_cache.PriceUnavailable)):
             price_cache.fx_table(["USD", "GBP"], "AUD", "2012-01-01")
     assert len(calls) == 1
 
@@ -433,3 +433,148 @@ def test_connect_has_a_timeout(monkeypatch):
                         lambda url, **kw: seen.update(kw))
     pg_store.connect("postgresql://x")
     assert seen["connect_timeout"] == 10
+
+
+# --- fix round 2 --------------------------------------------------------------
+def _failing(r, s):
+    raise RuntimeError("down")
+
+
+def test_negative_cache_raises_a_fresh_exception_each_time():
+    price_cache.region_data  # noqa: B018
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    with pytest.raises(RuntimeError):
+        price_cache.region_data(REGION_US, False, loader=_failing, clock=clock)
+    seen, lengths = [], []
+    for i in range(1, 30):
+        now[0] = float(i)
+        with pytest.raises(price_cache.PriceUnavailable) as ei:
+            price_cache.region_data(REGION_US, False, loader=_failing, clock=clock)
+        seen.append(ei.value)
+        tb, n = ei.value.__traceback__, 0
+        while tb:
+            n, tb = n + 1, tb.tb_next
+        lengths.append(n)
+    assert len({id(x) for x in seen}) == len(seen)
+    assert len(set(lengths)) == 1
+
+
+def test_concurrent_inserts_and_eviction_never_crash():
+    import sys
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    errors = []
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    def worker(n):
+        try:
+            for i in range(300):
+                now[0] += 500.0          # keeps old entries aging out
+                price_cache._get((n, i), lambda: 1, clock)
+        except Exception as exc:         # noqa: BLE001
+            errors.append(exc)
+    try:
+        ts = [threading.Thread(target=worker, args=(n,)) for n in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(timeout=60)
+    finally:
+        sys.setswitchinterval(old)
+    assert errors == []
+
+
+def test_a_waiter_gives_up_and_gets_the_last_good_value(monkeypatch):
+    monkeypatch.setattr(price_cache, "WAIT_SECONDS", 0.2)
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    price_cache.region_data(REGION_US, False, loader=lambda r, s: FAKE, clock=clock)
+    now[0] = 901
+    release = threading.Event()
+
+    def slow(r, s):
+        release.wait(5)
+        return FAKE
+    leader = threading.Thread(target=price_cache.region_data, args=(REGION_US, False),
+                              kwargs={"loader": slow, "clock": clock})
+    leader.start()
+    time.sleep(0.1)
+    t0 = time.monotonic()
+    assert price_cache.region_data(REGION_US, False, loader=slow, clock=clock) is FAKE
+    assert time.monotonic() - t0 < 2
+    release.set()
+    leader.join()
+
+
+def test_a_waiter_with_nothing_to_serve_gets_a_clean_error(monkeypatch):
+    monkeypatch.setattr(price_cache, "WAIT_SECONDS", 0.2)
+    release = threading.Event()
+    leader = threading.Thread(target=price_cache.region_data, args=(REGION_US, False),
+                              kwargs={"loader": lambda r, s: release.wait(5) or FAKE})
+    leader.start()
+    time.sleep(0.1)
+    with pytest.raises(price_cache.PriceUnavailable, match="still loading"):
+        price_cache.region_data(REGION_US, False, loader=lambda r, s: FAKE)
+    release.set()
+    leader.join()
+
+
+def test_unavailable_prices_are_a_fixed_text_503(site, monkeypatch):
+    def boom(hints):
+        raise price_cache.PriceUnavailable("prices unavailable: RuntimeError('x')")
+    monkeypatch.setattr(overview, "build_overview", boom)
+    status, _, body = request(site, "GET", "/api/overview")
+    assert status == 503 and b"RuntimeError" not in body
+
+
+def test_a_malformed_request_line_is_not_echoed(site):
+    import socket
+    s = socket.create_connection(("127.0.0.1", site.server_address[1]), timeout=10)
+    s.sendall(b"GET /x HTTP/letmein2026!!\r\n\r\n")
+    raw = b""
+    while chunk := s.recv(4096):
+        raw += chunk
+    s.close()
+    assert raw and b"letmein" not in raw and b"/x" not in raw
+
+
+def test_a_sibling_directory_of_static_is_not_served(site):
+    import os
+    sib = os.path.join(os.path.dirname(server.STATIC_DIR), "static_x")
+    os.makedirs(sib, exist_ok=True)
+    path = os.path.join(sib, "secret.txt")
+    try:
+        with open(path, "w") as f:
+            f.write("sibling")
+        assert request(site, "GET", "/../static_x/secret.txt")[0] == 404
+    finally:
+        os.remove(path)
+        os.rmdir(sib)
+
+
+def test_repeated_failures_do_not_extend_stale_service_past_24h():
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    price_cache.region_data(REGION_US, False, loader=lambda r, s: FAKE, clock=clock)
+    t = 901.0
+    while t < 24 * 3600:                 # failing every 2 h keeps the entry alive
+        now[0] = t
+        assert price_cache.region_data(REGION_US, False, loader=_failing,
+                                       clock=clock) is FAKE
+        t += 7200
+    now[0] = 24 * 3600 + 100
+    with pytest.raises(RuntimeError):
+        price_cache.region_data(REGION_US, False, loader=_failing, clock=clock)
+
+
+def test_the_stale_log_names_the_key(capsys):
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    price_cache.region_data(REGION_US, False, loader=lambda r, s: FAKE, clock=clock)
+    now[0] = 901
+    price_cache.region_data(REGION_US, False, loader=_failing, clock=clock)
+    assert "'US'" in capsys.readouterr().err

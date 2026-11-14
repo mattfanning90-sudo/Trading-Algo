@@ -24,9 +24,11 @@ import os
 import re
 import sys
 import traceback
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import api, backtest_store, fx_api, meta, overview, registry, swarm
+from . import (api, backtest_store, fx_api, meta, overview, price_cache,
+               registry, swarm)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
@@ -203,6 +205,9 @@ def make_handler(account: str, synthetic: bool):
                     self._json(404, {"error": "unknown endpoint"})
             except FileNotFoundError:
                 self._json(404, {"error": "no such account"})
+            except price_cache.PriceUnavailable:
+                self._json(503, {"error": "prices are temporarily unavailable — "
+                                          "try again shortly"})
             except Exception as exc:  # surface, don't crash the server
                 if _db_unreachable(exc):
                     raise                  # _api retries once, then answers 503
@@ -239,7 +244,9 @@ def make_handler(account: str, synthetic: bool):
             # static files (path-traversal safe)
             rel = "index.html" if path in ("/", "") else path.lstrip("/")
             full = os.path.normpath(os.path.join(STATIC_DIR, rel))
-            if not full.startswith(STATIC_DIR) or not os.path.isfile(full):
+            static_root = os.path.normpath(STATIC_DIR)
+            if (os.path.commonpath([full, static_root]) != static_root
+                    or not os.path.isfile(full)):
                 self._send(404, b"not found", "text/plain; charset=utf-8",
                            dynamic=False)
                 return
@@ -266,11 +273,25 @@ def make_handler(account: str, synthetic: bool):
         do_OPTIONS = do_TRACE = do_CONNECT = _method_not_allowed  # noqa: N815
 
         def send_error(self, code, message=None, explain=None) -> None:
-            """Unknown methods reach here as 501; the site's answer is 405."""
+            """Every protocol-level error (malformed request line, oversized
+            header, unknown method...) gets fixed text: the base class would echo
+            the request back. Unknown methods arrive as 501; the answer is 405."""
             if code == 501:
                 self._method_not_allowed()
                 return
-            super().send_error(code, message, explain)
+            try:
+                phrase = HTTPStatus(code).phrase
+            except ValueError:
+                phrase = "error"
+            body = json.dumps({"error": phrase.lower()}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def log_message(self, *args) -> None:  # keep the console clean
             pass

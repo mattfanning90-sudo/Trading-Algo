@@ -21,55 +21,80 @@ TTL_SECONDS = 900          # 15 minutes: a value this young is served as is
 RETRY_AFTER_FAILURE_SECONDS = 60   # after a failed load, no new download for this long
 STALE_MAX_SECONDS = 24 * 3600      # a failing refresh may serve the last good value this old
 
-_guard = threading.Lock()                       # protects the two dicts below
+WAIT_SECONDS = 15          # most a caller waits for another caller's load of its key
+
+_guard = threading.Lock()                       # protects BOTH dicts (every insert/delete)
 _locks: dict[Any, threading.Lock] = {}          # one lock per key (single-flight)
-_entries: dict[Any, dict] = {}                  # key -> {value, at, error, error_at}
+# key -> {"good": (value, loaded_at), "err": (repr, failed_at)}; each slot is
+# replaced whole, so a reader never sees half of an update.
+_entries: dict[Any, dict] = {}
+
+
+class PriceUnavailable(Exception):
+    """Prices cannot be served right now (a recent download failed, or another
+    visitor's download is still running). A fresh instance per caller: a shared,
+    re-raised exception would accumulate every caller's traceback."""
 
 
 def _evict(now: float) -> None:
     """Drop entries too old to be served even as stale, so the dict stays bounded."""
     with _guard:
+        def last_seen(e: dict) -> float:
+            return max([slot[1] for slot in (e.get("good"), e.get("err")) if slot]
+                       or [now])          # brand-new, still loading: not old
+
         for k in [k for k, e in _entries.items()
-                  if (e.get("at") is not None or e.get("error_at") is not None)
-                  and now - max(e.get("at", -1e18), e.get("error_at", -1e18))
-                  > STALE_MAX_SECONDS
-                  and not _locks[k].locked()]:      # never under a running load
+                  if now - last_seen(e) > STALE_MAX_SECONDS
+                  and not (_locks.get(k) and _locks[k].locked())]:   # not under a load
             _entries.pop(k, None)
             _locks.pop(k, None)
 
 
+def _stale(e: dict, now: float):
+    """The last good value if it is at most STALE_MAX_SECONDS old, else None."""
+    good = e.get("good")
+    return good if good is not None and now - good[1] <= STALE_MAX_SECONDS else None
+
+
 def _get(key: Any, load: Callable[[], Any], clock: Callable[[], float]) -> Any:
-    """Single-flight, failure-aware read. Callers waiting on a load receive ITS
-    outcome (a failure included), so an outage costs one download attempt, not
-    one per visitor; after a failure nothing is downloaded for
-    RETRY_AFTER_FAILURE_SECONDS; and a failing refresh serves the last good value
-    while it is at most STALE_MAX_SECONDS old."""
+    """Single-flight, failure-aware read. Callers waiting on a load get the
+    outcome it leaves behind, a failure included, so an outage costs one download
+    attempt, not one per visitor; a waiter gives up after WAIT_SECONDS. After a
+    failure nothing is downloaded for RETRY_AFTER_FAILURE_SECONDS, and a failing
+    refresh serves the last good value while it is at most STALE_MAX_SECONDS old."""
     _evict(clock())
     with _guard:
         lock = _locks.setdefault(key, threading.Lock())
-    with lock:
-        now = clock()
         e = _entries.setdefault(key, {})
-        has_value = "value" in e
-        stale_ok = has_value and now - e["at"] <= STALE_MAX_SECONDS
-        if has_value and now - e["at"] < TTL_SECONDS:
-            return e["value"]
-        if "error" in e and now - e["error_at"] < RETRY_AFTER_FAILURE_SECONDS:
-            if stale_ok:
-                return e["value"]
-            raise e["error"]
+    if not lock.acquire(timeout=WAIT_SECONDS):
+        stale = _stale(e, clock())
+        if stale is not None:
+            return stale[0]
+        raise PriceUnavailable("prices are still loading — try again shortly")
+    try:
+        now = clock()
+        good, err = e.get("good"), e.get("err")
+        stale = _stale(e, now)
+        if good is not None and now - good[1] < TTL_SECONDS:
+            return good[0]
+        if err is not None and now - err[1] < RETRY_AFTER_FAILURE_SECONDS:
+            if stale is not None:
+                return stale[0]
+            raise PriceUnavailable(f"prices unavailable: {err[0]}") from None
         try:
             value = load()
         except Exception as exc:
-            e["error"], e["error_at"] = exc, clock()
-            if stale_ok:
-                print(f"[price_cache] refresh of {key[0]} failed ({exc!r}); "
+            e["err"] = (repr(exc), clock())
+            if stale is not None:
+                print(f"[price_cache] refresh of {key!r} failed ({exc!r}); "
                       f"serving the last good value", file=sys.stderr)
-                return e["value"]
+                return stale[0]
             raise
-        e.clear()
-        e["value"], e["at"] = value, clock()
+        e.pop("err", None)
+        e["good"] = (value, clock())
         return value
+    finally:
+        lock.release()
 
 
 def region_data(region, synthetic: bool, *, loader: Callable | None = None,
