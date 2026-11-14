@@ -128,7 +128,7 @@ def repair_directory(state_dir: Path, backup_dir: Path) -> tuple[int, int]:
             if count == 0:
                 continue
             storage.db_save(str(db_path), account, repaired)
-            storage.atomic_write_json(str(json_path), repaired)
+            storage.write_mirror(str(json_path), repaired)
             total_values += count
             changed_books += 1
             print(f"{kind}/{account}: repaired {count} non-finite values")

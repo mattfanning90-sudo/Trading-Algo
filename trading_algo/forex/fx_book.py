@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import json
 import os
 
 import numpy as np
@@ -92,6 +91,8 @@ def _state_file(account: str) -> str:
 
 
 def account_exists(account: str) -> bool:
+    if storage.using_postgres():
+        return storage.db_has(_db_path(), account)
     return storage.db_has(_db_path(), account) or os.path.exists(_state_file(account))
 
 
@@ -100,16 +101,15 @@ def load_state(account: str) -> dict:
     if state is not None:
         return state
     # Fallback: a book created before the DB existed still lives in JSON only.
-    path = _state_file(account)
-    if os.path.exists(path):
-        with open(path) as f:
-            return json.load(f)
+    loaded = storage.read_mirror(_state_file(account))
+    if loaded is not None:
+        return loaded
     raise SystemExit(f"No FX account '{account}'. Run --init first.")
 
 
 def save_state(account: str, state: dict) -> None:
     storage.db_save(_db_path(), account, state)
-    storage.atomic_write_json(_state_file(account), state)
+    storage.write_mirror(_state_file(account), state)
 
 
 def ml_pool(models_dir: str | None = None) -> "AgentPool":
@@ -174,10 +174,7 @@ def _cached_champion_pool(account: str) -> "AgentPool":
 
 def list_accounts() -> list[str]:
     out = set(storage.db_accounts(_db_path()))
-    if os.path.isdir(os.path.abspath(STATE_DIR)):
-        for fn in os.listdir(os.path.abspath(STATE_DIR)):
-            if fn.startswith("fx_state_") and fn.endswith(".json"):
-                out.add(fn[len("fx_state_"):-len(".json")])
+    out.update(storage.mirror_names(os.path.abspath(STATE_DIR), "fx_state_"))
     return sorted(out)
 
 
