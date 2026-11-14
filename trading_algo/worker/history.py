@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ from trading_algo.worker.schedule import SCHEDULE, next_fire
 
 MAX_DELAY_MIN = 10.0        # trial bar: a scheduled run may start at most this late
 DAYTRADER_PER_DAY = 23      # hours 00:07-22:07 UTC on a weekday
+MIN_WEEKDAYS = 3            # the trial needs at least this many complete weekdays
 LATE_AFTER = timedelta(minutes=15)
 MISSED_AFTER = timedelta(hours=2)
 SYDNEY = ZoneInfo("Australia/Sydney")
@@ -22,6 +24,10 @@ SYDNEY = ZoneInfo("Australia/Sydney")
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _secs(slot: datetime, started: datetime) -> float:
+    return (started - slot).total_seconds()
 
 
 def _delay(slot: datetime, started: datetime) -> float:
@@ -34,7 +40,7 @@ def punctuality(conn, since: datetime) -> list[dict]:
         "SELECT job, slot, started_at, status, verdict, manual FROM job_runs "
         "WHERE slot >= %s ORDER BY slot, job", (since,)).fetchall()
     return [{"job": j, "slot": s, "started_at": st, "delay_minutes": _delay(s, st),
-             "status": status, "verdict": v, "manual": bool(m)}
+             "delay_seconds": _secs(s, st), "status": status, "verdict": v, "manual": bool(m)}
             for j, s, st, status, v, m in rows]
 
 
@@ -58,14 +64,46 @@ def daytrader_counts(conn, since: datetime, now: datetime | None = None) -> dict
     return {d: have.get(d, 0) for d in days}
 
 
-def trial_verdict(rows: list[dict], counts: dict[date, int]) -> list[str]:
+def missing_slots(conn, since: datetime, now: datetime, jobs: list[str] | None = None) -> list[str]:
+    """One line per expected slot of an active non-daytrader job, in [since, now - 10 min],
+    with no scheduled (non-manual) row. The worker writes no row for a slot it skipped
+    as too late, so lateness checks on existing rows alone would never see it."""
+    if jobs is None:
+        from trading_algo.worker.__main__ import active_jobs
+        jobs = active_jobs()
+    end = now.astimezone(UTC) - timedelta(minutes=MAX_DELAY_MIN)
+    have = {(j, s) for j, s in conn.execute(
+        "SELECT job, slot FROM job_runs WHERE NOT manual AND slot >= %s AND slot <= %s",
+        (since, end)).fetchall()}
+    out: list[tuple[datetime, str]] = []
+    for job in jobs:
+        if job == "daytrader":
+            continue
+        slot = next_fire(SCHEDULE[job], since.astimezone(UTC) - timedelta(minutes=1))
+        while slot <= end:
+            if (job, slot) not in have:
+                out.append((slot, f"{job} slot {slot:%Y-%m-%d %H:%M} UTC never started"))
+            slot = next_fire(SCHEDULE[job], slot)
+    return [line for _, line in sorted(out)]
+
+
+def trial_verdict(rows: list[dict], counts: dict[date, int], missing: Sequence[str] = ()) -> list[str]:
     """Failures against the trial bar; empty means pass. Manual runs are not
-    scheduled starts, so their delay is not judged."""
+    scheduled starts, so they are not judged for lateness or failure."""
     out = []
+    if len(counts) < MIN_WEEKDAYS:
+        out.append(f"only {len(counts)} complete weekday(s) in the window (the trial needs {MIN_WEEKDAYS})")
     for r in rows:
-        if not r.get("manual") and r["delay_minutes"] > MAX_DELAY_MIN:
-            out.append(f"{r['job']} slot {r['slot'].astimezone(UTC):%Y-%m-%d %H:%M} UTC started "
-                       f"{r['delay_minutes']} min late (limit {MAX_DELAY_MIN:g})")
+        if r.get("manual"):
+            continue
+        when = f"{r['slot'].astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+        secs = r.get("delay_seconds", r["delay_minutes"] * 60)
+        if secs > MAX_DELAY_MIN * 60:
+            out.append(f"{r['job']} slot {when} started {r['delay_minutes']} min late "
+                       f"(limit {MAX_DELAY_MIN:g})")
+        if r.get("status") in ("failed", "abandoned"):
+            out.append(f"{r['job']} {when} {r['status']}")
+    out.extend(missing)
     for d in sorted(counts):
         if counts[d] < DAYTRADER_PER_DAY:
             out.append(f"daytrader on {d} had {counts[d]} runs (needs {DAYTRADER_PER_DAY})")
@@ -147,14 +185,19 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     since = datetime.combine(date.fromisoformat(args.since), time(), tzinfo=UTC)
     from trading_algo import pg_store
-    conn = pg_store.shared()
+    try:
+        conn = pg_store.shared()
+    except KeyError:
+        print("DATABASE_URL is not set — point it at the worker database", file=sys.stderr)
+        return 2
+    now = _now()
     rows = punctuality(conn, since)
-    counts = daytrader_counts(conn, since, now=_now())
+    counts = daytrader_counts(conn, since, now=now)
     print(_fmt(rows))
     print("\nDay-trader runs per weekday (need %d):" % DAYTRADER_PER_DAY)
     for d in sorted(counts):
         print(f"  {d}  {counts[d]}")
-    fails = trial_verdict(rows, counts)
+    fails = trial_verdict(rows, counts, missing_slots(conn, since, now))
     print()
     print("TRIAL PASS" if not fails else "\n".join(["TRIAL FAIL"] + fails))
     return 1 if fails else 0
