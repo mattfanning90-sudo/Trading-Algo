@@ -120,7 +120,12 @@ def test_only_one_leader(pg_backend):
         assert pg_store.try_leader(a) is True
         assert pg_store.try_leader(b) is False
         a.close()
-        assert pg_store.try_leader(b) is True
+        # The server releases a closed session's locks asynchronously, so the
+        # handover is prompt but not instant: poll with a deadline.
+        deadline = time.monotonic() + 5
+        while not pg_store.try_leader(b):
+            assert time.monotonic() < deadline, "leader lock never handed over"
+            time.sleep(0.01)
     finally:
         a.close()
         b.close()
