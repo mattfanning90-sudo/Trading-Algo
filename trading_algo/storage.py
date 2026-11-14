@@ -321,7 +321,7 @@ def mirror_names(directory: str, prefix: str) -> list[str]:
         return []
     try:
         files = os.listdir(directory)
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return []
     return sorted(f[len(prefix):-len(".json")] for f in files
                   if f.startswith(prefix) and f.endswith(".json")

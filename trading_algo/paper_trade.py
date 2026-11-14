@@ -106,7 +106,7 @@ def save_state(account: str, state: dict) -> None:
                 f"Refusing to save invalid state for '{account}':\n  - "
                 + "\n  - ".join(errors))
     # SQLite is the source of truth (atomic, durable, lock-safe); the per-account
-    # JSON file is dual-written as a fallback so dashboards / CI globs keep working.
+    # JSON file is dual-written as a fallback (file mode only; Postgres mode writes no JSON).
     storage.db_save(_db_path(), account, state)
     storage.write_mirror(_state_file(account), state)
 

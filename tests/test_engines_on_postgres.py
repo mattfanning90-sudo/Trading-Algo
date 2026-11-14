@@ -57,3 +57,27 @@ def test_missing_account_still_says_run_init(pg_backend, monkeypatch):
     monkeypatch.setattr(paper_trade, "STATE_DIR", str(pg_backend))
     with pytest.raises(SystemExit, match="--init"):
         paper_trade.load_state("nobody")
+
+
+def test_postgres_ignores_json_only_ghost_books(pg_backend, monkeypatch):
+    """A JSON file with no Postgres row is not a book in Postgres mode."""
+    monkeypatch.setattr(paper_trade, "STATE_DIR", str(pg_backend))
+    monkeypatch.setattr(fx_book, "STATE_DIR", str(pg_backend))
+    (pg_backend / "paper_state_ghost.json").write_text(json.dumps({"x": 1}))
+    (pg_backend / "fx_state_ghost.json").write_text(json.dumps({"x": 1}))
+    assert not paper_trade.account_exists("ghost")
+    with pytest.raises(SystemExit):
+        paper_trade.load_state("ghost")
+    assert not fx_book.account_exists("ghost")
+    assert "ghost" not in fx_book.list_accounts()
+
+
+def test_postgres_state_repair_refuses_and_writes_nothing(pg_backend):
+    from pathlib import Path
+
+    from trading_algo import state_repair
+    (pg_backend / "paper_state_ghost.json").write_text('{"cash": NaN, "tag": "stale-json"}')
+    with pytest.raises(SystemExit, match="Postgres"):
+        state_repair.repair_directory(Path(pg_backend), Path(pg_backend / "bak"))
+    assert not storage.db_has(str(pg_backend / "paper_books.db"), "ghost")
+    assert not (pg_backend / "bak").exists()

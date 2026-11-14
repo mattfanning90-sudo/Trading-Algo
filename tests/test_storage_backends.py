@@ -140,3 +140,18 @@ def test_account_lock_is_exclusive_on_postgres(pg_backend):
     b.join(timeout=15)
     assert not a.is_alive() and not b.is_alive()
     assert times["acquired"] >= times["released"]
+
+
+def test_mirror_names_unreadable_dir_raises(tmp_path, monkeypatch):
+    import os
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("root can read anything")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    d = tmp_path / "locked"
+    d.mkdir()
+    d.chmod(0o000)
+    try:
+        with pytest.raises(PermissionError):
+            storage.mirror_names(str(d), "paper_state_")
+    finally:
+        d.chmod(0o755)

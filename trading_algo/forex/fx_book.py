@@ -80,7 +80,8 @@ def guard_synthetic_state_dir(synthetic: bool) -> None:
 
 
 # SQLite is the source of truth (atomic, durable, lock-safe); the per-account
-# JSON file is dual-written as a fallback so dashboards / CI globs keep working.
+# JSON file is dual-written as a fallback so dashboards / CI globs keep working
+# (file mode only; Postgres mode writes no JSON).
 # See trading_algo/storage.py and BACKLOG.md.
 def _db_path() -> str:
     return os.path.join(STATE_DIR, "fx_books.db")

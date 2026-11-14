@@ -98,6 +98,10 @@ def _backup_state_files(state_dir: Path, backup_dir: Path) -> None:
 
 def repair_directory(state_dir: Path, backup_dir: Path) -> tuple[int, int]:
     """Back up, repair and dual-write all persisted accounts under state_dir."""
+    if storage.using_postgres():
+        raise SystemExit(
+            "state_repair works on local state files only. In Postgres mode books "
+            "can't hold NaN or Infinity, so there is nothing to repair.")
     state_dir = state_dir.resolve()
     backup_dir = backup_dir.resolve()
     books: list[tuple[str, Path, str, Path]] = []
