@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Run every paper book on Railway, on time, with Postgres as the one store and a private, logged-in website. Keep GitHub for tests, research jobs and the public site.
+**Goal:** Run every paper book on Railway, on time, with Postgres as the one store and a public, read-only website. Keep GitHub for tests, research jobs and the Pages site.
 
-**Architecture:** One image, three Railway services: `web` (the existing stdlib dashboard server behind a login), `worker` (one long-running scheduler that runs today's workflow commands as subprocesses at today's UTC times), and Railway Postgres. A single backend switch in `storage.py` (`DATABASE_URL` set → Postgres, else today's SQLite + files) means the engines, the readers and the offline test suite keep one code path. A nightly export commits the books back to `main` in today's exact format, which serves as the off-site backup, the public site's data and the way back.
+**Architecture:** One image, three Railway services: `web` (the existing stdlib dashboard server, public and read-only, with prices shared through a 15-minute cache), `worker` (one long-running scheduler that runs today's workflow commands as subprocesses at today's UTC times), and Railway Postgres. A single backend switch in `storage.py` (`DATABASE_URL` set → Postgres, else today's SQLite + files) means the engines, the readers and the offline test suite keep one code path. A nightly export commits the books back to `main` in today's exact format, which serves as the off-site backup, the public site's data and the way back.
 
 **Tech Stack:** Python 3.11, pandas/numpy (existing), `psycopg[binary]>=3.2` (the only new dependency), Postgres 16, Docker, Railway, GitHub Actions (CI + public site only).
 
@@ -16,14 +16,14 @@
 - Postgres only when `DATABASE_URL` is set. Otherwise SQLite + files, byte-for-byte unchanged. `pytest -q` passes offline with no Postgres and no `psycopg` installed (import `psycopg` lazily, only inside `pg_store`).
 - Schedules are UTC and copied exactly from the workflows: equity `30 21 * * 1-5` · FX `0 23 * * 1-5` · day trader `7 0-22 * * 1-5` · swarm `0 2 1 * *` · monthly report `0 3 1 * *`.
 - Catch-up window: 6 hours for daily and monthly jobs. None for the hourly day trader.
-- Website: listens on `0.0.0.0:$PORT`. Login uses `SITE_PASSWORD` + `SESSION_SECRET`. The cookie is `HttpOnly; Secure; SameSite=Lax`. Only `/login` and `/healthz` are open without a login.
+- Website: public, no login (Matt, 2026-11-14), listening on `0.0.0.0:$PORT`. It binds a public address only with `--public`. It answers GET and HEAD only (405 otherwise). Market data is fetched at most once per 15 minutes per region, whatever the number of visitors. No response contains a secret. Its database login can only read.
 - Postgres has no public address. Railway's default TCP proxy on the Postgres service is removed.
 - Git-owned documents: `backtest_equity.json` and `permtest_*.json`. The worker imports them from `main` and never writes them back.
 - The nightly export commit to `main` carries `[skip ci]`. It contains the book JSON files **and** `state/paper_books.db` and `state/fx_books.db`.
 - Trial: at least 3 weekdays. Every job starts within 10 minutes of its slot, and the day trader gets 23 runs per weekday.
 - CLAUDE.md invariants 1–6 hold. No strategy, schedule, universe or cost change.
 - Every stored-data change ships with forward and backward conversion, a backup taken first, and a tested restore.
-- Anything Matt reads (the login page, the site banner, alerts) is in plain English.
+- Anything Matt or a visitor reads (the site banner, error pages, alerts) is in plain English.
 - No secret in the repo. The `detect-secrets` CI gate stays.
 - Each of these needs Matt's explicit go at the time: pushing to GitHub, creating or changing Railway resources, disabling GitHub workflows, and the switch-over.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -46,7 +46,7 @@ The five situations most likely to bite that no feature test naturally covers. E
 1. **The worker restarts mid-job** (for example a deploy at 21:31). Expected: the stuck "running" record is marked interrupted and an alert is sent; the job is not silently re-run. Pinned in Task 10, `test_startup_marks_running_rows_abandoned_and_alerts`.
 2. **The database is unreachable when a job is due.** Expected: the job doesn't run (it can't save anyway), an alert says why, and the worker carries on to the next slot. Pinned in Task 9, `test_db_unreachable_skips_and_alerts`, and Task 10, `test_loop_survives_a_crashing_job`.
 3. **Someone pushes to `main` between the nightly fetch and push.** Expected: the worker rebases and retries up to 3 times and never force-pushes; if it still fails, an alert goes out and the data stays safe in Postgres. Pinned in Task 11, `test_push_race_rebases_never_forces`.
-4. **The password or session secret is changed.** Expected: every existing session is refused at once. Pinned in Task 12, `test_rotating_password_invalidates_sessions`.
+4. **Many visitors at once, or a tab left open for days** (the classic view refreshes every 5 seconds). Expected: at most one market-data download per region every 15 minutes; everyone else gets the saved copy. Two simultaneous first visits trigger one download, not two. Pinned in Task 12, `test_many_visitors_share_one_download` and `test_simultaneous_first_visits_download_once`.
 5. **A stale `state/*.json` sits on disk in Postgres mode** (for example the website run from a checkout against the Railway database). Expected: ignored; the site shows only Postgres. Pinned in Task 5, `test_registry_ignores_stale_json_in_postgres_mode`.
 
 ---
@@ -66,8 +66,7 @@ The five situations most likely to bite that no feature test naturally covers. E
 | `trading_algo/worker/history.py` | Reads `job_runs`: punctuality report, day-trader counts, job health for the home screen. |
 | `trading_algo/worker/gitsync.py` | Nightly export to `main` and the bootstrap import from `main`. |
 | `trading_algo/worker/__main__.py` | The long-running loop: leader lock, catch-up, one job at a time; `run <job>` for manual runs. |
-| `trading_algo/dashboard/auth.py` | Password check, signed session tokens, cookie header. |
-| `trading_algo/dashboard/static/login.html` | The sign-in page. |
+| `trading_algo/dashboard/price_cache.py` | A shared 15-minute cache for market data, so visitors never trigger their own downloads. |
 | `scripts/pg_test_env.sh` | Starts a throwaway local Postgres and prints the `TEST_DATABASE_URL` export line. |
 | `Dockerfile`, `.dockerignore` | The one image. |
 | `deploy/start-web.sh`, `deploy/railway.web.json`, `deploy/railway.worker.json` | Railway service config. |
@@ -104,7 +103,6 @@ The five situations most likely to bite that no feature test naturally covers. E
   - `doc_keys(conn, prefix: str = "") -> list[str]`
   - `advisory_lock(name: str)` (context manager): opens its own connection, `pg_advisory_lock(hashtext(name))`, releases and closes on exit (even on exceptions).
   - `try_leader(conn) -> bool`: `pg_try_advisory_lock(hashtext('worker:leader'))`, session-level.
-  - `ui_get(conn, key: str) -> dict | None` and `ui_put(conn, key: str, payload: str) -> None`
 - DDL (exact):
   ```sql
   CREATE TABLE IF NOT EXISTS books (store text NOT NULL, account text NOT NULL, state json NOT NULL,
@@ -116,7 +114,6 @@ The five situations most likely to bite that no feature test naturally covers. E
     status text NOT NULL DEFAULT 'running' CHECK (status IN ('running','ok','failed','abandoned')),
     verdict text CHECK (verdict IN ('pass','error','unknown')), log text NOT NULL DEFAULT '', manual boolean NOT NULL DEFAULT false,
     UNIQUE (job, slot));
-  CREATE TABLE IF NOT EXISTS ui_state (key text PRIMARY KEY, body json NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
   ```
 - Test fixtures added to `tests/conftest.py`:
   - `pg_url`: skips when `TEST_DATABASE_URL` is unset. Otherwise creates schema `t_<uuid8>` and yields `TEST_DATABASE_URL` with `options=-csearch_path%3Dt_<uuid8>` appended. Drops the schema afterwards.
@@ -649,77 +646,84 @@ def test_sync_refuses_in_trial_mode(monkeypatch): ...
 
 ## Phase 3 — The website
 
-### Task 12: Login
+### Task 12: Public, read-only, and prices shared
 
 **Files:**
-- Create: `trading_algo/dashboard/auth.py`, `trading_algo/dashboard/static/login.html`
-- Modify: `trading_algo/dashboard/server.py` (`do_GET` around 149, add `do_POST`, `serve` around 186), `trading_algo/dashboard/__main__.py` (help text)
-- Test: `tests/test_dashboard_auth.py`
+- Create: `trading_algo/dashboard/price_cache.py`
+- Modify:
+  - `trading_algo/dashboard/server.py`: `do_GET` around 149; add a method-not-allowed handler; `serve` around 186.
+  - `trading_algo/dashboard/__main__.py`: add `--public`.
+  - `trading_algo/dashboard/api.py`: route `build_snapshot`'s `paper_trade.latest_region_data(region, synthetic)` call (around 245) through the cache.
+- Test: `tests/test_dashboard_public.py`
 
 **Interfaces:**
-- Produces (`auth`):
-  - `COOKIE = "ta_session"`, `SESSION_SECONDS = 30 * 86400`, `OPEN_PATHS = frozenset({"/login", "/healthz"})`
-  - `configured() -> bool`: true when both `SITE_PASSWORD` and `SESSION_SECRET` are set.
-  - `password_ok(given: str) -> bool`: `hmac.compare_digest`.
-  - `make_token(now: float) -> str`: `f"{expiry}.{hmac_sha256(key, str(expiry))}"`, where `key = sha256(SESSION_SECRET + "\0" + SITE_PASSWORD)`. Changing either value logs everyone out.
-  - `token_ok(token: str | None, now: float) -> bool`
-  - `cookie_header(token: str) -> str`: `"ta_session=<t>; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"`
-- Server behaviour when `auth.configured()`:
-  - Any path outside `OPEN_PATHS` without a valid cookie: `/api/*` gets `401 {"error": "login required"}`; everything else gets `303 Location: /login`.
-  - `GET /login` serves `login.html`.
-  - `POST /login` (form `password=`, body capped at 4 KB): right password → `303 /` plus `Set-Cookie`; wrong → `303 /login?failed=1` after a 1-second pause.
-  - `GET /logout` clears the cookie and sends `303 /login`.
-- `GET /healthz` → `200 ok` always. It touches neither the database nor market data.
-- `serve()`: binding a non-loopback host while `not auth.configured()` raises `SystemExit("Refusing to start: the site is public but SITE_PASSWORD and SESSION_SECRET are not both set.")`. Loopback without auth stays exactly as today.
-- Login page copy (exact): title `Momentum — sign in`; label `Password`; button `Sign in`; on `?failed=1`, `That password didn't match. Try again.` Dark background, no external assets.
+- Produces (`price_cache`):
+  - `TTL_SECONDS = 900`
+  - `region_data(region, synthetic: bool, *, loader=paper_trade.latest_region_data, clock=time.monotonic) -> tuple[pd.DataFrame, pd.Series]`. Returns the cached `(prices, index_px)` for `region.key` while it is younger than `TTL_SECONDS`, otherwise calls `loader` once. Single-flight per region: a per-key lock, so callers arriving while a load is in progress wait for that load instead of starting their own. A loader exception is not cached; the next caller retries. `synthetic=True` bypasses the cache.
+  - `clear() -> None`: for tests.
+- Server:
+  - `--public` (CLI) sets `public=True`, passed through as `serve(..., public: bool = False)` and `create_server(..., public=False)`.
+  - `serve()`: a non-loopback host with `public=False` raises `SystemExit("Refusing to start on <host>: pass --public to serve this site to the internet on purpose.")`. Loopback without `--public` behaves exactly as today.
+  - `do_POST`, `do_PUT`, `do_DELETE` and `do_PATCH` → `405` with `Allow: GET, HEAD`.
+  - `GET /healthz` → `200 ok`, touching neither the database nor market data. Route it before the static-file lookup.
+  - Response hygiene: in `_send`/`_json`, before writing, if the body contains the value of any environment variable whose name matches `SECRET|TOKEN|PASSWORD|DATABASE_URL|API_KEY|WEBHOOK` (values of 8 characters or more), replace the body with `500 {"error": "response withheld"}` and log the variable *name* only. This is a last-resort net; the test proves it never fires on real responses.
 
-- [ ] **Step 1: Write the failing tests.** Start the server on `127.0.0.1:0` in a thread with both env vars set.
+- [ ] **Step 1: Write the failing tests.** Start the server on `127.0.0.1:0` in a thread.
 
 ```python
-def test_every_page_and_api_route_needs_login(site): ...           # "/", "/index.html", "/api/overview", "/api/meta" → 303 /login or 401
-def test_healthz_and_login_are_open(site): ...
-def test_wrong_password_gets_no_cookie(site): ...
-def test_right_password_sets_a_secure_cookie_and_opens_the_api(site): ...   # Set-Cookie has HttpOnly, Secure, SameSite=Lax; then /api/meta → 200
-def test_expired_or_forged_token_is_refused(): ...
-def test_rotating_password_invalidates_sessions(monkeypatch): ...   # Review Focus 4
-def test_logout_clears_the_cookie(site): ...
-def test_public_bind_without_auth_refuses_to_start(monkeypatch):
-    monkeypatch.delenv("SITE_PASSWORD", raising=False)
-    with pytest.raises(SystemExit, match="Refusing to start"): server.serve(host="0.0.0.0", port=0)
-def test_path_traversal_is_still_404_when_logged_in(site): ...
+def test_every_page_is_open(site): ...                       # "/", "/index.html", "/api/overview", "/api/meta" → 200
+def test_healthz_is_ok_without_db_or_data(site, monkeypatch): ...   # loader and pg_store patched to raise; /healthz still 200 "ok"
+def test_writes_are_not_allowed(site):
+    for method in ("POST", "PUT", "DELETE", "PATCH"):
+        r = request(site, method, "/api/overview")
+        assert r.status == 405 and r.headers["Allow"] == "GET, HEAD"
+def test_public_bind_needs_the_public_flag():
+    with pytest.raises(SystemExit, match="--public"): server.serve(host="0.0.0.0", port=0)
+def test_many_visitors_share_one_download(monkeypatch):            # Review Focus 4
+    calls = []; loader = lambda region, s: calls.append(region.key) or FAKE
+    for _ in range(10): price_cache.region_data(REGION_US, False, loader=loader, clock=lambda: 100.0)
+    assert calls == ["US"]
+    price_cache.region_data(REGION_US, False, loader=loader, clock=lambda: 100.0 + 901)
+    assert calls == ["US", "US"]
+def test_simultaneous_first_visits_download_once(monkeypatch): ...  # 5 threads, slow loader (0.3 s) → loader called once
+def test_a_failed_download_is_not_cached(monkeypatch): ...
+def test_classic_view_goes_through_the_cache(site, monkeypatch): ...   # 10 GETs of the equity account route → latest_region_data called once per region
+def test_no_secret_in_any_response(site, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_" + "x" * 30); monkeypatch.setenv("DATABASE_URL", "postgresql://u:supersecretpw@h/db")
+    for path in ("/", "/api/overview", "/api/meta", "/api/account/FULL", "/healthz"):
+        body = get(site, path).read().decode()
+        assert "ghp_" not in body and "supersecretpw" not in body
+def test_path_traversal_is_still_404(site): ...
 ```
 
-- [ ] **Step 2: Run them.** `pytest tests/test_dashboard_auth.py -v` → FAIL.
-- [ ] **Step 3: Implement** `auth.py`, `login.html` and the server changes.
-- [ ] **Step 4: Run the tests.** `pytest tests/test_dashboard_auth.py -v` → PASS. Then `pytest -q`, which covers `test_dashboard*.py` and `test_desktop.py` → no regressions.
-- [ ] **Step 5: Commit.** `git commit -m "feat(dashboard): one-password login, /healthz, and refuse to go public without it"`
+- [ ] **Step 2: Run them.** `pytest tests/test_dashboard_public.py -v` → FAIL.
+- [ ] **Step 3: Implement** `price_cache.py`, the server changes and the `api.py` reroute. Grep for any other per-request market-data fetch the website serves (for example `fx_api`, `overview`) and route it through `price_cache` the same way. If one can't be cached this simply, stop and report it.
+- [ ] **Step 4: Run the tests.** `pytest tests/test_dashboard_public.py -v` → PASS. Then `pytest -q`, which covers `test_dashboard*.py` and `test_desktop.py` → no regressions.
+- [ ] **Step 5: Commit.** `git commit -m "feat(dashboard): public on purpose, read-only, prices shared through a 15-minute cache"`
 
-### Task 13: The website can't write a book
+### Task 13: The website's database login can only read
 
 **Files:**
 - Modify: `trading_algo/pg_store.py` (`migrate`)
 - Test: `tests/test_pg_web_role.py`
 
 **Interfaces:**
-- `migrate(conn)`: when `WEB_DB_PASSWORD` is set, it creates role `os.environ.get("WEB_DB_ROLE", "web_ro")` with `LOGIN`, or runs `ALTER ROLE ... PASSWORD` if the role already exists. It then:
-  - grants `USAGE` on the current schema;
-  - grants `SELECT` on `books`, `docs` and `job_runs`;
-  - grants `SELECT, INSERT, UPDATE` on `ui_state`.
-
-  The role gets nothing else.
+- `migrate(conn)`: when `WEB_DB_PASSWORD` is set, it creates role `os.environ.get("WEB_DB_ROLE", "web_ro")` with `LOGIN`, or runs `ALTER ROLE ... PASSWORD` if the role already exists. It grants `USAGE` on the current schema and `SELECT` on `books`, `docs` and `job_runs`. Nothing else.
 - If Railway's database user turns out to lack `CREATEROLE` during Task 16, stop and tell Matt. The fallback (the website uses the main user, so AC7 is waived) is his decision.
 
 - [ ] **Step 1: Write the failing test** (AC7). It uses a unique role name per test and drops the role at teardown.
 
 ```python
-def test_web_role_reads_but_cannot_write_books(pg_backend, monkeypatch):
+def test_web_role_reads_but_cannot_write_anything(pg_backend, monkeypatch):
     monkeypatch.setenv("WEB_DB_ROLE", role); monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
     pg_store.migrate(pg_store.shared())
     web = pg_store.connect(url_with_user(role, "pw"))
-    web.execute("SELECT * FROM books")
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        web.execute("INSERT INTO books (store, account, state) VALUES ('x', 'y', '{}')")
-    web.execute("INSERT INTO ui_state (key, body) VALUES ('seen', '{}')")
+    for table in ("books", "docs", "job_runs"):
+        web.execute(f"SELECT * FROM {table}")
+    for stmt in ("INSERT INTO books (store, account, state) VALUES ('x', 'y', '{}')",
+                 "INSERT INTO docs (key, owner, body) VALUES ('k', 'worker', '{}')",
+                 "INSERT INTO job_runs (job, slot) VALUES ('fx', now())"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege): web.execute(stmt)
 ```
 
 - [ ] **Step 2: Run it.** `pytest tests/test_pg_web_role.py -v` → FAIL.
@@ -746,7 +750,7 @@ def test_web_role_reads_but_cannot_write_books(pg_backend, monkeypatch):
 
   No `CMD`; each service sets its own start command.
 - `.dockerignore` lines: `state/`, `.git/`, `.claude/`, `outputs/`, `obsidian/`, `public/`, `**/__pycache__/`, `**/.cache/`.
-- `deploy/start-web.sh`: `exec python -m trading_algo.dashboard --account full --host 0.0.0.0 --port "${PORT:?PORT not set}"`.
+- `deploy/start-web.sh`: `exec python -m trading_algo.dashboard --account full --public --host 0.0.0.0 --port "${PORT:?PORT not set}"`.
 - `deploy/railway.web.json`:
   - `build.builder` `"DOCKERFILE"`;
   - `build.watchPatterns` `["trading_algo/**", "deploy/**", "Dockerfile", "requirements.txt"]`;
@@ -760,7 +764,7 @@ def test_web_role_reads_but_cannot_write_books(pg_backend, monkeypatch):
 - [ ] **Step 3: Create the files.**
 - [ ] **Step 4: Run the tests and build the image.** `pytest tests/test_deploy_config.py -v` → PASS. Then:
   `docker build -t trading-algo:test . && docker run --rm trading-algo:test python -c "import os, zoneinfo, psycopg, trading_algo.worker.runner; zoneinfo.ZoneInfo('Australia/Sydney'); assert not os.path.exists('/app/state')"` → exit 0 (AC4, second half).
-  Then `docker run --rm -d -p 8787:8787 -e PORT=8787 -e SITE_PASSWORD=x -e SESSION_SECRET=y --name ta-web trading-algo:test sh deploy/start-web.sh && sleep 3 && curl -fsS localhost:8787/healthz && docker rm -f ta-web` → prints `ok`.
+  Then `docker run --rm -d -p 8787:8787 -e PORT=8787 --name ta-web trading-algo:test sh deploy/start-web.sh && sleep 3 && curl -fsS localhost:8787/healthz && docker rm -f ta-web` → prints `ok`.
 - [ ] **Step 5: Commit.** `git commit -m "build: one image for web and worker; Railway service config"`
 
 ### Task 15: The public site rebuilds daily from `main`
@@ -772,7 +776,7 @@ def test_web_role_reads_but_cannot_write_books(pg_backend, monkeypatch):
 
 **Interfaces:**
 - `export.data_as_of() -> str | None`: the newest `equity_history` stamp across all books, read through `books.names`/`books.peek`.
-- The `--site` landing page contains the exact line `Data as of {as_of} (UTC). Updated once a day.` When there are no books it shows `No data yet.`
+- The `--site` landing page contains the exact line `Data as of {as_of} (UTC). Updated once a day.` When there are no books it shows `No data yet.` When the env var `LIVE_SITE_URL` is set, it adds `Live version: <a href="{url}">{url}</a>`.
 - `publish-site.yml`:
   - `on: workflow_dispatch` only. The daily `schedule: - cron: "30 1 * * *"` is added at the switch (Task 18), because before then the book workflows still publish Pages.
   - The job checks out `main`, sets up Python 3.11, installs `requirements.txt`, and runs `bash scripts/build_site.sh` with `MOMENTUM_STATE_DIR` and `FX_STATE_DIR` set to `${{ github.workspace }}/state` and `NEWS_API_KEY` from secrets.
@@ -802,7 +806,7 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
 - [ ] **Step 3: Create the `worker` and `web` services** with `railway add --service worker` and `railway add --service web`. In each service's settings, set "Config file path" to `deploy/railway.worker.json` / `deploy/railway.web.json`.
 - [ ] **Step 4: Set the variables.** Generated secrets come from `python -c "import secrets; print(secrets.token_urlsafe(32))"` and are never echoed into logs or the repo.
   - **worker:** `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `WORKER_MODE=trial`, `WEB_DB_PASSWORD=<generated>`, `TIINGO_API_SECRET=<same value as the GitHub secret; Matt pastes it>`. **Not** set in trial: `ALERT_WEBHOOK_URL` and `GITHUB_TOKEN`.
-  - **web:** `DATABASE_URL=postgresql://web_ro:${{worker.WEB_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`, `SESSION_SECRET=<generated>`, `TIINGO_API_SECRET`. **Matt sets `SITE_PASSWORD` himself in the dashboard**, so Claude never sees it.
+  - **web:** `DATABASE_URL=postgresql://web_ro:${{worker.WEB_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`, `TIINGO_API_SECRET`. No login variables: the site is public.
 - [ ] **Step 5: Deploy and seed.**
   1. Deploy the worker from the worktree with `railway up --service worker` (nothing is pushed to GitHub).
   2. Check `railway logs --service worker`: it shows the migration and "next job …".
@@ -810,7 +814,7 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
   4. Deploy the website with `railway up --service web`, then run `railway domain --service web`.
 - [ ] **Step 6: Check that it works.**
   - `curl -fsS https://<domain>/healthz` prints `ok`.
-  - `curl -s -o /dev/null -w "%{http_code}" https://<domain>/api/overview` prints `401`.
+  - `curl -s -o /dev/null -w "%{http_code}" https://<domain>/api/overview` prints `200`, and `curl -s -o /dev/null -w "%{http_code}" -X POST https://<domain>/api/overview` prints `405`.
   - Matt logs in and sees all 8 books with the same equity as `main`'s `state/`.
   - If Task 13's role creation failed for lack of `CREATEROLE`, stop and ask Matt (Task 13 note).
 - [ ] **Step 7: Commit the runbook.** `git commit -m "docs(deploy): runbook — provisioning and trial mode"`
@@ -854,7 +858,7 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
   - Set `WORKER_MODE=live` and `ALERT_WEBHOOK_URL` (the same value as the GitHub secret).
   - Connect both services to the GitHub repo's `main` branch (the watch patterns in their config apply).
   - Redeploy both, and confirm in the logs: leader acquired, next job time.
-- [ ] **Step 7: Public site schedule.** Add `schedule: - cron: "30 1 * * *"` to `publish-site.yml`, commit, push, and run it once by hand with `gh workflow run publish-site.yml`. The Pages landing page then shows "Data as of …".
+- [ ] **Step 7: Public site schedule.** Add `schedule: - cron: "30 1 * * *"` and `env: LIVE_SITE_URL: https://<railway domain>` to `publish-site.yml`, commit, push, and run it once by hand with `gh workflow run publish-site.yml`. The Pages landing page then shows "Data as of …".
 - [ ] **Step 8: Docs.** Update:
   - `CLAUDE.md`: the Overview line "runs on GitHub Actions" becomes Railway; add a Commands block for `worker`, `state_io` and `gitsync`.
   - `docs/README.md`: the catalogue rows.
@@ -877,7 +881,7 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
 **Files:**
 - Modify:
   - `dashboard/book_inputs.py`: the champions read (on the Mac branch, `open(os.path.join(fxb.STATE_DIR, f"champions_{account}.json"))`) becomes `storage.read_doc(...)`.
-  - `home/seen.py`: when `storage.using_postgres()`, its load and save go to `pg_store.ui_get/ui_put("seen", ...)`.
+  - `home/seen.py` is not used under `--site`. Pass the home builder a no-op "seen" so nothing is marked as new (design 5.4).
   - `dashboard/__main__.py`: add `--site`.
   - `dashboard/server.py`: under `--site`, `/` serves `home.html` and `/classic` serves the terminal `index.html`.
   - `deploy/start-web.sh`: add `--site`.
@@ -891,7 +895,8 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
   - `test_site_landing_is_the_home_screen` (`/` returns the `home.html` markup);
   - `test_classic_view_is_reachable` (`/classic` returns the terminal `index.html`);
   - `test_home_reads_job_health_from_job_runs` (seed one `missed` job; `/api/home` shows it as missed);
-  - `test_seen_marker_lives_in_ui_state` (Postgres mode; no file written);
+  - `test_site_writes_no_seen_file` (Postgres mode; no file written; findings are not marked new);
+  - `test_sync_query_is_ignored_on_the_site` (`/api/home?sync=1` triggers no GitHub sync);
   - `test_book_inputs_reads_champions_from_postgres`.
 - [ ] **Step 2: Run them.** `pytest tests/test_site_screens.py -v` → FAIL.
 - [ ] **Step 3: Implement** the wiring.
@@ -906,7 +911,7 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
 |---|---|
 | G1 on time; 5.3 schedule, catch-up, one leader, no overlap | 7, 8, 9, 10, 17 |
 | G2 / 5.2 Postgres one store; ownership; advisory locks; adding accounts later | 1–6 (the schema keys books by `store, account`; a `users` table plus an owner column is additive) |
-| G3 / 5.4 private site, login, `/healthz`, home from `job_runs` | 12, 13, 19 |
+| G3 / 5.4 public site, `--public`, read-only, shared price cache, no secrets, `/healthz`, home from `job_runs` | 12, 13, 19 |
 | G4 no strategy change; models cleared; known on-time difference | 8 (exact commands), 3 (regression gate), 17 step 3 |
 | G5 / 5.5 backups, nightly export incl. `.db`, way back | 16 step 2, 11, 6, 17 step 4, 18 |
 | G6 run history and alerts | 9, 17 |
