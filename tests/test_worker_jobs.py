@@ -53,18 +53,23 @@ def test_fx():
     assert all(s.when is None and s.fallback is None for s in steps)
 
 
+def _full(name):
+    return [(s.argv, s.when, s.best_effort, s.fallback)
+            for s in jobs.build_jobs("python")[name].steps]
+
+
 def test_daytrader():
-    assert _argvs("daytrader") == [
-        P + ("trading_algo.forex.paper", "--init"),
-        P + ("trading_algo.forex.engine", "--once", "--account", "daytrader"),
+    assert _full("daytrader") == [
+        (P + ("trading_algo.forex.paper", "--init"), None, False, None),
+        (P + ("trading_algo.forex.engine", "--once", "--account", "daytrader"), None, False, None),
     ]
 
 
 def test_swarm():
-    assert _argvs("swarm") == [
-        P + ("trading_algo.forex.paper", "--init"),
-        P + ("trading_algo.forex.evolve", "--all", "--generations", "12", "--pop", "40"),
-        P + ("trading_algo.forex.champions", "--all"),
+    assert _full("swarm") == [
+        (P + ("trading_algo.forex.paper", "--init"), None, False, None),
+        (P + ("trading_algo.forex.evolve", "--all", "--generations", "12", "--pop", "40"), None, False, None),
+        (P + ("trading_algo.forex.champions", "--all"), None, False, None),
     ]
 
 
@@ -73,11 +78,11 @@ def test_monthly_report():
     assert steps[0].argv == ("mkdir", "-p", "/tmp/reports")
     assert steps[0].when is None
     expected = [steps[0].argv]
-    for a in jobs.REPORT_ACCOUNTS:
+    for a in ("full", "small", "ultra", "experimental"):
         expected += [
             P + ("trading_algo.tearsheet", "--account", a, "--out", f"/tmp/reports/tearsheet_{a}.md"),
             P + ("trading_algo.tax", "--account", a),
-            *[P + ("trading_algo.paper_trade", "--account", a, f"--{r}") for r in jobs.REPORTS],
+            *[P + ("trading_algo.paper_trade", "--account", a, f"--{r}") for r in ("tca", "attribution", "reconcile", "promotion")],
         ]
     assert [s.argv for s in steps] == expected
     for s in steps[1:]:
@@ -112,14 +117,22 @@ def test_equity_accounts_match_the_workflow():
     assert tuple((a["name"], a["capital"], a["regions"], a["profile"]) for a in acc) == jobs.EQUITY_ACCOUNTS
 
 
+def _loop(fixture, pattern):
+    return tuple(re.search(pattern, (FIXTURES / fixture).read_text()).group(1).split())
+
+
 def test_constants_match_the_workflows():
-    assert jobs.FX_BACKTEST_ACCOUNTS == ("matt", "partner", "multiasset", "daytrader")
-    fx = (FIXTURES / "fx-paper.yml").read_text()
-    assert "for acct in matt partner multiasset daytrader" in fx
-    assert "for acct in full small ultra experimental" in (FIXTURES / "monthly-report.yml").read_text()
-    assert "for report in tca attribution reconcile promotion" in (FIXTURES / "monthly-report.yml").read_text()
+    assert jobs.FX_BACKTEST_ACCOUNTS == _loop("fx-paper.yml", r"for acct in ([a-z ]+);")
+    assert jobs.REPORT_ACCOUNTS == _loop("monthly-report.yml", r"for acct in ([a-z ]+);")
+    assert jobs.REPORTS == _loop("monthly-report.yml", r"for report in ([a-z ]+);")
     sw = (FIXTURES / "fx-swarm.yml").read_text()
     assert f"|| '{jobs.SWARM_GENERATIONS}'" in sw and f"|| '{jobs.SWARM_POP}'" in sw
+
+
+def test_regions_are_word_split_like_the_unquoted_shell_expansion(monkeypatch):
+    monkeypatch.setattr(jobs, "EQUITY_ACCOUNTS", (("x", 5, "US UK", ""),))
+    init = jobs.build_jobs("python")["equity"].steps[0].argv
+    assert init[-3:] == ("--regions", "US", "UK")
 
 
 def test_every_when_names_a_known_predicate_and_account():

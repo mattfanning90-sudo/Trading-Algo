@@ -3,9 +3,16 @@
 Each job is the exact subprocess sequence of the scheduled (non-dispatch) run of
 the workflow it replaces (pinned in tests/fixtures/workflows_2026-11-14), minus
 what the worker does not own: dashboard export and site build, Pages deploy, git
-commits, step-summary plumbing, and the audit (``verify`` report + strict gate),
+commits, step-summary plumbing, the ``mkdir -p state public`` steps (``public``
+is site-only; Postgres mode needs no state dir), and the audit (``verify`` report + strict gate),
 which the runner adds for jobs with ``audit=True``. Scheduled-run values of the
 workflow variables are baked in: SYNTH empty, USE_ML true, 12 generations, pop 40.
+
+Working directory contract: the models clear (``rm -rf trading_algo/forex/models``)
+and ``--models-dir trading_algo/forex/models`` are relative to the cwd, which must
+be the repo root that ``trading_algo`` is imported from (the engine reads
+``dirname(fx_book.__file__)/models``). The runner defaults cwd to that root.
+
 The runner (not this module) applies bash ``-e`` semantics: a failing step stops
 the job unless ``best_effort``; ``fallback`` runs when the step fails.
 """
@@ -70,7 +77,7 @@ def build_jobs(python: str = sys.executable) -> dict[str, Job]:
     for name, capital, regions, profile in EQUITY_ACCOUNTS:
         init = m("paper_trade", "--account", name, "--init", "--capital", str(capital))
         if regions:
-            init += ("--regions", regions)
+            init += ("--regions", *regions.split())  # workflow expands it unquoted
         if profile:
             init += ("--profile", profile)
         equity.append(Step(init, when=f"equity_missing:{name}"))
@@ -91,9 +98,12 @@ def build_jobs(python: str = sys.executable) -> dict[str, Job]:
         when = f"equity_exists:{a}"
         tax = m("tax", "--account", a)
         report.append(Step(m("tearsheet", "--account", a, "--out",
-                             f"{REPORT_DIR}/tearsheet_{a}.md"), True, None, when))
-        report.append(Step(tax, True, tax + ("--no-dividends",), when))
-        report += [Step(m("paper_trade", "--account", a, f"--{r}"), True, None, when)
+                             f"{REPORT_DIR}/tearsheet_{a}.md"),
+                           best_effort=True, when=when))
+        report.append(Step(tax, best_effort=True,
+                           fallback=tax + ("--no-dividends",), when=when))
+        report += [Step(m("paper_trade", "--account", a, f"--{r}"),
+                        best_effort=True, when=when)
                    for r in REPORTS]
 
     return {
