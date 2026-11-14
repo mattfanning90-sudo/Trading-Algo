@@ -7,6 +7,13 @@ from trading_algo.config import DEFAULT_PARAMS
 from trading_algo.regions import get_region
 
 
+@pytest.fixture(autouse=True)
+def _no_database_url(monkeypatch):
+    """Never let a stray/exported DATABASE_URL point the file-mode suite at a
+    real database; pg_backend sets it explicitly (and runs after this)."""
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+
 @pytest.fixture
 def params():
     return DEFAULT_PARAMS

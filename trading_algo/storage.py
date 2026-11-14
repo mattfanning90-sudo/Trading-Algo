@@ -6,6 +6,10 @@ books and documents; the JSON mirror next to the SQLite file is FILE MODE ONLY
 (``write_mirror`` / ``read_mirror`` / ``mirror_names`` are no-ops there). The
 SQLite description below is the file-mode design.
 
+Postgres mode keys books by ``basename(db_path)`` and documents by
+``basename(path)`` and IGNORES the directory: setting ``MOMENTUM_STATE_DIR`` /
+``FX_STATE_DIR`` does NOT isolate anything once ``DATABASE_URL`` is set.
+
 SQLite-backed store for paper-trading books — plus a crash-safe JSON writer.
 
 Every paper book (equity sleeve set or FX account) is a single nested ``dict``
@@ -206,7 +210,8 @@ def _pg_dumps(obj: dict, what: str, **dumps) -> str:
 
 
 def db_load(db_path: str, account: str) -> dict | None:
-    """Return the stored book for ``account``, or ``None`` if absent."""
+    """Return the stored book for ``account``, or ``None`` if absent. On Postgres
+    the book is keyed by ``basename(db_path)``; the directory is ignored."""
     if using_postgres():
         pg = _pg()
         return pg.book_load(pg.shared(), _store(db_path), account)
@@ -214,7 +219,8 @@ def db_load(db_path: str, account: str) -> dict | None:
 
 
 def db_save(db_path: str, account: str, state: dict) -> None:
-    """Upsert ``account``'s book as one atomic, durable transaction."""
+    """Upsert ``account``'s book as one atomic, durable transaction. On Postgres
+    the book is keyed by ``basename(db_path)``; the directory is ignored."""
     if using_postgres():
         pg = _pg()
         payload = _pg_dumps(state, f"book {account!r}", indent=2)
@@ -224,7 +230,8 @@ def db_save(db_path: str, account: str, state: dict) -> None:
 
 
 def db_accounts(db_path: str) -> list[str]:
-    """Account names present (sorted; empty if none)."""
+    """Account names present (sorted; empty if none). On Postgres the store is
+    ``basename(db_path)``; the directory is ignored."""
     if using_postgres():
         pg = _pg()
         return pg.book_accounts(pg.shared(), _store(db_path))
@@ -232,7 +239,8 @@ def db_accounts(db_path: str) -> list[str]:
 
 
 def db_has(db_path: str, account: str) -> bool:
-    """True if ``account`` has a stored book."""
+    """True if ``account`` has a stored book. On Postgres the store is
+    ``basename(db_path)``; the directory is ignored."""
     if using_postgres():
         pg = _pg()
         return pg.book_has(pg.shared(), _store(db_path), account)
@@ -250,24 +258,33 @@ def doc_owner(key: str) -> str:
     return "git" if key.startswith(GIT_OWNED_PREFIXES) else "worker"
 
 
-def read_doc(path: str) -> dict | None:
-    """Files: parsed JSON, or ``None`` if missing/unreadable. Postgres: the
-    document keyed by ``basename(path)``."""
-    if using_postgres():
-        pg = _pg()
-        return pg.doc_get(pg.shared(), os.path.basename(path))
+def _read_json_file(path: str) -> dict | None:
+    """Parsed JSON, or ``None`` ONLY if the file does not exist. Corrupt JSON or
+    any other OSError propagates, as a direct ``json.load`` caller's would, so a
+    damaged file is never mistaken for an absent one."""
     try:
         with open(path) as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (FileNotFoundError, NotADirectoryError):
         return None
+
+
+def read_doc(path: str) -> dict | None:
+    """Files: parsed JSON, ``None`` only if the file is missing (corrupt JSON
+    raises). Postgres: the document keyed by ``basename(path)``; the directory
+    is ignored."""
+    if using_postgres():
+        pg = _pg()
+        return pg.doc_get(pg.shared(), os.path.basename(path))
+    return _read_json_file(path)
 
 
 def write_doc(path: str, obj: dict, *, allow_git_owned: bool = False, **dumps) -> None:
     """Write a document. ``dumps`` are ``json.dumps`` kwargs (default
     ``indent=2, allow_nan=False``) so existing writers keep their exact bytes.
 
-    Postgres refuses git-owned keys unless ``allow_git_owned`` (the import tool)."""
+    Postgres keys the document by ``basename(path)`` (the directory is ignored)
+    and refuses git-owned keys unless ``allow_git_owned`` (the import tool)."""
     if using_postgres():
         key = os.path.basename(path)
         if doc_owner(key) == "git" and not allow_git_owned:
@@ -290,14 +307,11 @@ def write_mirror(path: str, state: dict) -> None:
 
 
 def read_mirror(path: str) -> dict | None:
-    """Read the legacy JSON mirror, or ``None`` (always ``None`` on Postgres)."""
+    """Read the legacy JSON mirror: ``None`` if missing (corrupt JSON raises);
+    always ``None`` on Postgres."""
     if using_postgres():
         return None
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return _read_json_file(path)
 
 
 def mirror_names(directory: str, prefix: str) -> list[str]:

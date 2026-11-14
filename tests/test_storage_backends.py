@@ -37,11 +37,16 @@ def test_doc_round_trip_and_missing_is_none(backend):
     assert storage.read_doc(p) == {"roster": []}
 
 
-def test_read_doc_unparseable_file_is_none(tmp_path, monkeypatch):
+def test_corrupt_file_raises_but_missing_is_none(tmp_path, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     p = tmp_path / "bad.json"
     p.write_text("{not json")
-    assert storage.read_doc(str(p)) is None
+    with pytest.raises(json.JSONDecodeError):
+        storage.read_doc(str(p))
+    with pytest.raises(json.JSONDecodeError):
+        storage.read_mirror(str(p))
+    assert storage.read_doc(str(tmp_path / "nope.json")) is None
+    assert storage.read_mirror(str(tmp_path / "nope.json")) is None
 
 
 def test_write_doc_default_bytes_match_atomic_write_json(tmp_path, monkeypatch):
