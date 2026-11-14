@@ -1,6 +1,6 @@
 # Railway hosting — piece 1: the foundation
 
-**Status:** v3: approved v2 plus Matt's "no password, public" change (2026-11-14), awaiting his OK on the change
+**Status:** v4: approved v2, plus public visitor pages and Matt's viewing-only login (2026-11-14), awaiting his OK on the change
 **Date:** 2026-11-14
 **Owner:** Matt Fanning
 **Branch:** `feat/railway-hosting` (worktree `~/Trading-Algo-railway`)
@@ -46,11 +46,15 @@ web service that can grow.
 - G1. Every scheduled book run happens on Railway, on time.
 - G2. Postgres is the single source of truth for every book and everything the
   website shows.
-- G3. A **public** website on Railway, with no login, that shows the Mac app
-  screens (Midnight home screen and book screens), with today's terminal
-  dashboard still reachable as the "classic" view. Matt, 2026-11-14: "it
-  doesn't need a password as it's just paper and i want to share it with
-  people".
+- G3. A website on Railway with two levels of access:
+  - **Visitors (no login):** the Mac app screens (Midnight home screen and book
+    screens) and today's terminal dashboard as the "classic" view.
+  - **Matt (one login):** everything visitors see, plus a "Runs" page listing
+    every scheduled run.
+
+  Matt, 2026-11-14: "it doesn't need a password as it's just paper and i want
+  to share it with people", then "what about a visitor page option and one for
+  me to log into".
 - G4. Nothing about the strategy changes. Same commands, same UTC schedule, same
   costs, same decisions given the same data. Only *where* and *how punctually*
   it runs changes.
@@ -69,7 +73,9 @@ web service that can grow.
 
 **Non-goals (later pieces or never)**
 - Live prices or more frequent trading (piece 2). Research or chat (pieces 3–4).
-- Logins of any kind. Piece 1 is public and read-only. Nothing in the
+- Logins for anyone but Matt, and anything the login lets him *do* (re-run a
+  job, research, chat). Piece 1's login is for viewing only; actions are
+  designed with pieces 3–4. Nothing in the
   database layout may make adding user accounts later anything more than adding
   a table and a column.
 - Moving the tests (`ci.yml`) or the heavy research jobs (`backtest.yml`,
@@ -238,19 +244,35 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
   (`.gitignore:32` `trading_algo/forex/models/*.json`) *(my call, from the
   builder check: a warm worker silently reusing yesterday's model would be a
   behaviour change).*
+- Before a run's log is stored or printed, the worker replaces the value of any
+  secret-holding environment variable with `[redacted]`. Matt's Runs page shows
+  these logs.
 - Manual and admin work (import, export, `state_repair`, an off-schedule run)
   happens inside the worker through Railway's shell (`railway ssh`), never
   from a laptop. That keeps the database off the internet *(my call)*.
 
 ### 5.4 The website
 - The existing built-in Python web server, listening on `0.0.0.0:$PORT`.
-- **Public, no login (Matt, 2026-11-14).** Anyone with the link sees every page.
+- **Public for visitors (Matt, 2026-11-14).** Anyone with the link sees the
+  home screen, the book screens and the classic view, without logging in.
+- **Matt's login, for viewing only *(what it unlocks is my call)*.** It unlocks
+  a "Runs" page: every scheduled run with its time, how late it started, how it
+  ended, the audit verdict and its log. Times are shown in Sydney time with UTC
+  alongside.
+  - One password (Railway variable `SITE_PASSWORD`, set by Matt himself) on a
+    login page. A signed session cookie (HttpOnly, Secure, SameSite=Lax; secret
+    in `SESSION_SECRET`). Changing either value logs everyone out.
+  - A small "Sign in" link in the page footer; visitors never need it.
+  - If the two variables aren't set, the Runs page doesn't exist (404) and the
+    rest of the site works as normal.
+  - Logs are cleaned of secrets by the worker before they're stored (5.3).
 - **Going public is deliberate.** The start command passes `--public`. Without
   it, binding to anything but this machine still refuses to start, so a laptop
   run can't accidentally expose itself *(my call: keeps today's local safety
   guard, `server.warn_if_public_bind`)*.
-- **Read-only.** The server answers reading requests only (GET, HEAD). Any
-  write request (POST, PUT, DELETE) gets "not allowed". Its database login can
+- **Read-only.** The server answers reading requests only (GET, HEAD). The one
+  exception is submitting the login form (POST `/login`). Any other write
+  request (POST, PUT, DELETE) gets "not allowed". Its database login can
   only read (5.2).
 - **Prices are shared, not per visitor** *(my call)*. The website downloads
   market data at most once every 15 minutes per book, however many people are
@@ -364,7 +386,10 @@ The website replaces it. Piece 1 makes no changes to the Mac app.
 - AC5. The worker's timetable equals the five workflows' schedules and command
   order (tested against a saved copy of today's workflow files).
 - AC6. The website:
-  - serves every page with no login;
+  - serves every visitor page with no login;
+  - shows the Runs page only after a correct login; a wrong password is
+    refused; the cookie has the HttpOnly, Secure and SameSite flags; changing
+    the password ends every session;
   - refuses to start on a public address without `--public`;
   - answers any POST, PUT or DELETE with 405;
   - lets 10 visits to the classic view within 15 minutes cause at most one
@@ -386,6 +411,10 @@ The website replaces it. Piece 1 makes no changes to the Mac app.
 - **Mac app:** retired; the website replaces it (5.8). Matt: "decline mac app".
 - **On-time runs change some results:** accepted as a known difference (G4).
   Matt: "yes ok we need more accurate".
+- **Visitor pages plus Matt's login (later the same day):** "what about a
+  visitor page option and one for me to log into then", then, on the login
+  being for viewing now with actions in pieces 3–4: "yes sounds ok". 5.4 records
+  what the login unlocks (my call: the Runs page).
 - **No login; the Railway site is public (after the design was approved,
   2026-11-14).** Matt: "it doesn't need a password as it's just paper and i want
   to share it with people". This changes G3, 5.4, AC6 and AC7, and adds two
