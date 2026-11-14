@@ -16,6 +16,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import sys
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,6 +56,38 @@ def warn_if_public_bind(host: str) -> str | None:
            f"intended for localhost (127.0.0.1) only.")
     print(msg, file=sys.stderr)
     return msg
+# Env-var names whose values must never appear in a response body.
+_SECRET_NAME = re.compile(r"SECRET|TOKEN|PASSWORD|DATABASE_URL|API_KEY|WEBHOOK")
+_MIN_SECRET_LEN = 8
+_READ_ONLY = ("GET", "HEAD")      # the one place that says which methods are served
+
+
+def _leaked_secret(body: bytes) -> str | None:
+    """Name of the first secret-looking env var whose value occurs in `body`
+    (values under 8 chars are ignored). Last-resort net: real responses never
+    contain one. Returns the NAME only, never the value."""
+    for name, value in os.environ.items():
+        if (len(value) >= _MIN_SECRET_LEN and _SECRET_NAME.search(name)
+                and value.encode() in body):
+            return name
+    return None
+
+
+def _db_unreachable(exc: BaseException) -> bool:
+    """True if `exc` means Postgres could not be reached. pg_store (and so
+    psycopg) is imported only in Postgres mode; file mode never needs it."""
+    from .. import storage
+    if not storage.using_postgres():
+        return False
+    from .. import pg_store
+    return pg_store.is_unreachable(exc)
+
+
+def _reset_db() -> None:
+    from .. import pg_store
+    pg_store.reset_shared()
+
+
 _CTYPES = {".html": "text/html", ".css": "text/css",
            ".js": "application/javascript", ".json": "application/json",
            ".svg": "image/svg+xml", ".ico": "image/x-icon",
@@ -74,6 +107,12 @@ def make_handler(account: str, synthetic: bool):
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str) -> None:
+            leaked = _leaked_secret(body)
+            if leaked:
+                print(f"[dashboard] response withheld: it contained the value "
+                      f"of ${leaked}", file=sys.stderr)
+                code, ctype = 500, "application/json; charset=utf-8"
+                body = json.dumps({"error": "response withheld"}).encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -86,6 +125,25 @@ def make_handler(account: str, synthetic: bool):
             self._send(code, json.dumps(obj).encode(), "application/json; charset=utf-8")
 
         def _api(self, path: str) -> None:
+            """Serve an API path. A dropped database connection resets the shared
+            connection and retries once; a second failure is a clean 503."""
+            try:
+                try:
+                    self._api_once(path)
+                except Exception as exc:
+                    if not _db_unreachable(exc):
+                        raise
+                    _reset_db()
+                    self._api_once(path)
+            except Exception as exc:
+                if not _db_unreachable(exc):
+                    raise
+                print(f"[dashboard] database unreachable for {path!r}: {exc!r}",
+                      file=sys.stderr)
+                self._json(503, {"error": "the database is unavailable — "
+                                          "try again shortly"})
+
+        def _api_once(self, path: str) -> None:
             requested = account            # which book this request is about
             try:
                 if path == "/api/state":
@@ -127,6 +185,8 @@ def make_handler(account: str, synthetic: bool):
                 self._json(404, {"error": f"no account '{requested}'. "
                                           f"Run paper_trade --init first."})
             except Exception as exc:  # surface, don't crash the server
+                if _db_unreachable(exc):
+                    raise                  # _api retries once, then answers 503
                 # Log the real detail server-side; return a generic message so
                 # internal exception text never leaks to the client.
                 print(f"[dashboard] error handling {path!r}: {exc!r}",
@@ -149,6 +209,10 @@ def make_handler(account: str, synthetic: bool):
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
 
+            if path == "/healthz":     # liveness only: no database, no market data
+                self._send(200, b"ok", "text/plain; charset=utf-8")
+                return
+
             if path.startswith("/api/"):
                 self._api(path)
                 return
@@ -168,6 +232,18 @@ def make_handler(account: str, synthetic: bool):
 
         do_HEAD = do_GET  # noqa: N815
 
+        def _method_not_allowed(self) -> None:
+            """The site is read-only: every method outside `_READ_ONLY` is 405."""
+            body = json.dumps({"error": "method not allowed"}).encode()
+            self.send_response(405)
+            self.send_header("Allow", ", ".join(_READ_ONLY))
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_POST = do_PUT = do_DELETE = do_PATCH = _method_not_allowed  # noqa: N815
+
         def log_message(self, *args) -> None:  # keep the console clean
             pass
 
@@ -175,17 +251,23 @@ def make_handler(account: str, synthetic: bool):
 
 
 def create_server(account: str = "main", synthetic: bool = False,
-                  host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
+                  host: str = "127.0.0.1", port: int = 8787,
+                  public: bool = False) -> ThreadingHTTPServer:
     """Bind and return a (not-yet-serving) server. Pass port=0 for an OS-assigned
     free port (read it back from `.server_address[1]`). Used by the desktop app,
-    which serves it on a background thread."""
+    which serves it on a background thread. ``public`` is accepted for symmetry
+    with `serve`; the refusal to bind publicly by accident lives in `serve`."""
     return ThreadingHTTPServer((host, port), make_handler(account, synthetic))
 
 
 def serve(account: str = "main", synthetic: bool = False,
-          host: str = "127.0.0.1", port: int = 8787) -> None:
-    warn_if_public_bind(host)
-    httpd = create_server(account, synthetic, host, port)
+          host: str = "127.0.0.1", port: int = 8787, public: bool = False) -> None:
+    if not _is_loopback(host) and not public:
+        raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
+                         f"this site to the internet on purpose.")
+    if not public:
+        warn_if_public_bind(host)
+    httpd = create_server(account, synthetic, host, port, public)
     mode = "synthetic" if synthetic else "live"
     print(f"📊 Dashboard for account '{account}' ({mode}) → http://{host}:{port}")
     print("   Ctrl-C to stop.")

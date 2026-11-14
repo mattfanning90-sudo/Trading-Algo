@@ -17,7 +17,7 @@ from .. import config as cfg
 from .. import (attribution, books, crowding, fx, metrics, paper_trade, pnl,
                 promotion, signals, tca)
 from ..regions import get_region
-from . import meta
+from . import meta, price_cache
 
 HISTORY_BARS = 66          # ~90 calendar days of closes for the hover popovers
 
@@ -78,7 +78,7 @@ def _benchmark_curve(index_by_region: dict, eq_hist: list, initial: float,
         # Cached FX: this is a benchmark line on a daily-bar chart, not a mark —
         # it does not justify an uncached Yahoo fetch on every /api/state hit.
         fx_tbl = (fx.synthetic_fx(currencies, base=cfg.BASE_CURRENCY) if synthetic
-                  else fx.load_fx(currencies, cfg.START, base=cfg.BASE_CURRENCY))
+                  else price_cache.fx_table(currencies, cfg.BASE_CURRENCY, cfg.START))
         parts = []
         for idx, ccy in index_by_region.values():
             mult = fx.align_fx(fx_tbl, idx.index, ccy)
@@ -219,8 +219,7 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
     regions = list(state.get("allocations") or cfg.ALLOCATIONS)
     # Carry forward the last known-good rates (prev): a single failed pair must
     # never surface as a NaN rate, NaN sleeve equity or NaN headline AUM.
-    snap_fx = paper_trade.fx_snapshot(synthetic, prev=state.get("fx_snapshot"),
-                                      regions=regions)
+    snap_fx = price_cache.fx_snapshot(synthetic, state.get("fx_snapshot"), regions)
 
     # Realised P&L and open-position cost basis are both derived from the fills
     # ledger (the single source of truth), so the OVERVIEW tiles and the
@@ -242,7 +241,7 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
 
     for k in regions:
         region = get_region(k)
-        prices, index_px = paper_trade.latest_region_data(region, synthetic)
+        prices, index_px = price_cache.region_data(region, synthetic)
         px = prices.iloc[-1]
         px_prev = prices.iloc[-2] if len(prices) > 1 else px  # for day-change
         as_of = max(as_of, prices.index[-1].strftime("%Y-%m-%d"))

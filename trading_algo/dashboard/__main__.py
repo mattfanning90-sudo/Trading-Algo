@@ -17,8 +17,12 @@ def main(argv: list[str] | None = None) -> None:
                          "non-loopback host exposes positions/equity/P&L to the "
                          "network and prints a warning.")
     ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--public", action="store_true",
+                    help="serve this read-only site to the internet on purpose "
+                         "(required for any non-loopback --host)")
     args = ap.parse_args(argv)
-    server.serve(args.account, args.synthetic, args.host, args.port)
+    server.serve(args.account, args.synthetic, args.host, args.port,
+                 public=args.public)
 
 
 if __name__ == "__main__":

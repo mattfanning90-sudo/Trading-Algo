@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import threading
 import uuid
 from collections.abc import Iterator
 
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS job_runs (id bigserial PRIMARY KEY, job text NOT NULL
 """
 
 _shared: psycopg.Connection | None = None
+_shared_lock = threading.Lock()   # the site is multi-threaded: one first connection
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
@@ -40,17 +42,19 @@ def connect(url: str | None = None) -> psycopg.Connection:
 def shared() -> psycopg.Connection:
     """Per-process connection, recreated if it was closed or has broken."""
     global _shared
-    if _shared is None or _shared.closed or _shared.broken:
-        _shared = connect()
-    return _shared
+    with _shared_lock:
+        if _shared is None or _shared.closed or _shared.broken:
+            _shared = connect()
+        return _shared
 
 
 def reset_shared() -> None:
     """Close the shared connection (tests call this between backends)."""
     global _shared
-    if _shared is not None and not _shared.closed:
-        _shared.close()
-    _shared = None
+    with _shared_lock:
+        if _shared is not None and not _shared.closed:
+            _shared.close()
+        _shared = None
 
 
 def migrate(conn: psycopg.Connection) -> None:

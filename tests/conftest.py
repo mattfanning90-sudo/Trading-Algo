@@ -14,6 +14,16 @@ def _no_database_url(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_price_cache():
+    """The dashboard's 15-minute price cache is process-wide; no test may see
+    another's prices."""
+    from trading_algo.dashboard import price_cache
+    price_cache.clear()
+    yield
+    price_cache.clear()
+
+
 @pytest.fixture
 def params():
     return DEFAULT_PARAMS
