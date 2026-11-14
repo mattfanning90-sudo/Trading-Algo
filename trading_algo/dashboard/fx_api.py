@@ -21,10 +21,9 @@ No re-pricing, no network. See `forex/fx_pnl.py` for the conventions.
 from __future__ import annotations
 
 import math
-import os
 from datetime import date, datetime, timedelta, timezone
 
-from .. import metrics
+from .. import books, metrics
 from ..forex import fx_book
 from ..forex import fx_config as fxcfg
 from ..forex import fx_pnl
@@ -297,7 +296,7 @@ def build_fx_snapshot(account: str) -> dict:
         account = entry["account"]
     # fx_book.load_state raises SystemExit (a BaseException) on a missing file,
     # which would escape the server's error handling — pre-check ourselves.
-    if not os.path.exists(fx_book._state_file(account)):
+    if not books.exists("fx", account):
         raise FileNotFoundError(f"no FX account '{account}'")
     state = fx_book.load_state(account)
     if entry is None:

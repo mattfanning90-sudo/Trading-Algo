@@ -9,10 +9,10 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
+from .. import books
 from .. import config as cfg
-from .. import metrics, paper_trade, pnl
+from .. import metrics, pnl
 from .. import profiles
-from ..forex import fx_book
 from . import registry
 
 
@@ -31,9 +31,7 @@ def _num(v):
 
 
 def _load(entry: dict) -> dict | None:
-    path = (paper_trade._state_file(entry["account"]) if entry["kind"] == "equity"
-            else fx_book._state_file(entry["account"]))
-    return registry._peek(path)
+    return books.peek(entry["kind"], entry["account"])
 
 
 def _card(entry: dict, state: dict) -> dict | None:

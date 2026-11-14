@@ -7,14 +7,13 @@ and assembles the contract the frontend consumes. Pure read — never mutates st
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
 from .. import config as cfg
-from .. import (attribution, crowding, fx, metrics, paper_trade, pnl,
+from .. import (attribution, books, crowding, fx, metrics, paper_trade, pnl,
                 promotion, signals, tca)
 from ..regions import get_region
 from . import meta
@@ -209,7 +208,7 @@ def _safe_price(px, ticker: str) -> float:
 
 def build_snapshot(account: str, synthetic: bool = False) -> dict:
     """Assemble the full dashboard state for one account."""
-    if not os.path.exists(paper_trade._state_file(account)):
+    if not books.exists("equity", account):
         raise FileNotFoundError(f"no account '{account}'")
 
     state = paper_trade.load_state(account)

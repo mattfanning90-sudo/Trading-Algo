@@ -37,13 +37,12 @@ scheduled run in CI.
 from __future__ import annotations
 
 import argparse
-import glob
 import json
-import os
 import statistics
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta
 
+from . import books
 from . import config as cfg
 from . import fx, notifications, pnl
 
@@ -79,26 +78,16 @@ class Finding:
 # ---------------------------------------------------------------------------
 # State discovery
 # ---------------------------------------------------------------------------
-def _state_dir(kind: str) -> str:
-    """Where the schedulers write. Mirrors paper_trade/fx_book STATE_DIR."""
-    env = "FX_STATE_DIR" if kind == "fx" else "MOMENTUM_STATE_DIR"
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.environ.get(env) or os.path.join(root, "state")
-
-
 def discover(account: str | None = None) -> list[tuple[str, str, dict]]:
     """Return [(kind, account, state)] for every persisted book."""
     out: list[tuple[str, str, dict]] = []
-    for kind, prefix in (("equity", "paper_state_"), ("fx", "fx_state_")):
-        pattern = os.path.join(_state_dir(kind), f"{prefix}*.json")
-        for path in sorted(glob.glob(pattern)):
-            name = os.path.basename(path)[len(prefix):-len(".json")]
+    for kind in books.KINDS:
+        for name in books.names(kind):
             if account and name != account:
                 continue
             try:
-                with open(path) as fh:
-                    out.append((kind, name, json.load(fh)))
-            except (OSError, json.JSONDecodeError) as exc:
+                out.append((kind, name, books.read(kind, name)))
+            except (OSError, ValueError, KeyError) as exc:
                 out.append((kind, name, {"_unreadable": repr(exc)}))
     return out
 

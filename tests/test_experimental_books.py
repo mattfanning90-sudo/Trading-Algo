@@ -144,8 +144,9 @@ def test_experimental_book_opens_shorts(acct, paper_cycle):
 
 # --- dashboard overview group split ---------------------------------------
 def test_overview_ringfences_experimental(acct, monkeypatch, paper_cycle):
-    from trading_algo.dashboard import overview, registry
-    monkeypatch.setattr(registry.fx_book, "STATE_DIR", str(acct))
+    from trading_algo.dashboard import overview
+    from trading_algo.forex import fx_book
+    monkeypatch.setattr(fx_book, "STATE_DIR", str(acct))
     # one CORE book + two EXPERIMENTAL books
     pt.init_account("full", capital=100_000, synthetic=True, allocations={"US": 1.0})
     paper_cycle("full")
