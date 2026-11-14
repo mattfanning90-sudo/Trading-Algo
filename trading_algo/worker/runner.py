@@ -69,7 +69,7 @@ class _Log:
         self._size = 0
 
     def append(self, line: str) -> None:
-        line = _redact(line, self.secrets)
+        line = _redact(line.replace("\x00", ""), self.secrets)
         if not line.endswith("\n"):
             line += "\n"
         print(f"[{self.job}] {line}", end="", flush=True)
@@ -95,9 +95,13 @@ def _default_cwd() -> str:
 def _exec(argv: tuple[str, ...], cwd: str | None, env: dict | None, out: Any) -> tuple[int, bool]:
     """Run one command, streaming merged output into ``out``; returns (code, timed_out)."""
     out.append("$ " + " ".join(argv))
-    proc = subprocess.Popen(
-        argv, cwd=cwd or _default_cwd(), env=_child_env(env), stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1, start_new_session=True)
+    try:
+        proc = subprocess.Popen(
+            argv, cwd=cwd or _default_cwd(), env=_child_env(env), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1, start_new_session=True)
+    except OSError as exc:  # bash reports an unrunnable command as exit 127
+        out.append(f"could not start: {exc}")
+        return 127, False
     timed_out = threading.Event()
 
     def kill() -> None:
@@ -179,40 +183,54 @@ def _when(slot: datetime) -> str:
     return f"{s:%H:%M} UTC on {s:%Y-%m-%d}"
 
 
-def _finish(conn, run_id, status, verdict, log: str) -> None:
-    conn.execute(
-        "UPDATE job_runs SET finished_at = now(), status = %s, verdict = %s, log = %s WHERE id = %s",
-        (status, verdict, log, run_id))
+def _claim(conn, job: Job, slot: datetime, manual: bool):
+    """(conn, run_id|None). One retry on a fresh shared connection if it went stale."""
+    from trading_algo import pg_store
+    for attempt in (1, 2):
+        try:
+            c = pg_store.shared() if conn is None else conn
+            return c, pg_store.claim_run(c, job.name, slot, manual)
+        except Exception as exc:
+            if not pg_store.is_unreachable(exc) or attempt == 2:
+                raise
+            if conn is None:
+                pg_store.reset_shared()
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def run_job(job: Job, slot: datetime, *, conn=None, python: str = sys.executable,
             cwd: str | None = None, env: dict | None = None, audit_fn=audit,
             manual: bool = False) -> RunResult | None:
-    """Run ``job`` for ``slot``; None if that slot was already claimed."""
-    import psycopg  # lazy: the offline suite never needs it
-    from psycopg import errors
+    """Run ``job`` for ``slot``; None if that slot was already claimed.
 
+    ``conn`` (default ``pg_store.shared()``) must be autocommit."""
     from trading_algo import pg_store
 
+    secrets = _secret_values(env)
     try:
-        conn = conn or pg_store.shared()
-        run_id = conn.execute(
-            "INSERT INTO job_runs (job, slot, manual) VALUES (%s, %s, %s) RETURNING id",
-            (job.name, slot, manual)).fetchone()[0]
-    except errors.UniqueViolation:
-        return None
-    except psycopg.OperationalError as exc:
-        unreachable = f"database unreachable: {exc}".strip()
+        conn, run_id = _claim(conn, job, slot, manual)
+    except Exception as exc:
+        if not pg_store.is_unreachable(exc):
+            raise
         notifications.notify(
             "worker_db_unreachable",
             f"The {job.name} job due {_when(slot)} did not run because the database could not be reached.",
             level="error", job=job.name, slot=slot.isoformat())
-        return RunResult("failed", None, unreachable)
+        return RunResult("failed", None, _redact(f"database unreachable: {exc}".strip(), secrets))
+    if run_id is None:
+        return None
 
-    log = _Log(job.name, _secret_values(env))
+    log = _Log(job.name, secrets)
     status = "failed"
     verdict: str | None = None
     reason: str | None = None
+
+    def alert(why: str) -> None:
+        notifications.notify(
+            "worker_job_failed",
+            _redact(f"The {job.name} job due {_when(slot)} failed: {why}.", secrets),
+            level="error", job=job.name, slot=slot.isoformat())
+
     try:
         res = run_steps(job, cwd=cwd, env=env, out=log)
         status, reason = ("ok" if res.ok else "failed"), res.reason
@@ -220,28 +238,26 @@ def run_job(job: Job, slot: datetime, *, conn=None, python: str = sys.executable
             verdict = audit_fn(python, cwd, env, log)
     except Exception as exc:
         log.append(f"worker error: {exc!r}")
-        _record(conn, run_id, "failed", verdict, log.text(), job, slot)
+        _record(conn, run_id, "failed", verdict, log.text(), job, slot, secrets)
+        alert(f"the worker hit an error: {exc!r}")
         raise
-    _record(conn, run_id, status, verdict, log.text(), job, slot)
+    _record(conn, run_id, status, verdict, log.text(), job, slot, secrets)
     if status == "failed" or verdict == "error":
-        why = reason or "the audit gate reported an error"
-        notifications.notify(
-            "worker_job_failed",
-            f"The {job.name} job due {_when(slot)} failed: {why}.",
-            level="error", job=job.name, slot=slot.isoformat())
+        alert(reason or "the audit gate reported an error")
     return RunResult(status, verdict, log.text())
 
 
-def _record(conn, run_id, status, verdict, text, job: Job, slot: datetime) -> None:
+def _record(conn, run_id, status, verdict, text, job: Job, slot: datetime, secrets) -> None:
     """Write the outcome; if that fails, say so loudly (the result is still returned)."""
     from trading_algo import pg_store
     try:
         try:
-            _finish(conn, run_id, status, verdict, text)
+            pg_store.finish_run(conn, run_id, status, verdict, text)
         except Exception:
-            _finish(pg_store.shared(), run_id, status, verdict, text)  # one retry on a fresh connection
+            pg_store.reset_shared()  # one retry on a fresh connection
+            pg_store.finish_run(pg_store.shared(), run_id, status, verdict, text)
     except Exception as exc:
-        print(f"[{job.name}] could not record the run: {exc!r}", flush=True)
+        print(_redact(f"[{job.name}] could not record the run: {exc!r}", secrets), flush=True)
         notifications.notify(
             "worker_record_failed",
             f"The {job.name} job due {_when(slot)} finished ({status}) but its result could not be saved.",

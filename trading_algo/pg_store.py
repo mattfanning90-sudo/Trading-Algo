@@ -133,3 +133,27 @@ def try_leader(conn: psycopg.Connection) -> bool:
     """Non-blocking: True if this session now holds the worker-leader lock."""
     return bool(conn.execute("SELECT pg_try_advisory_lock(hashtext('worker:leader'))")
                 .fetchone()[0])
+
+
+def is_unreachable(exc: BaseException) -> bool:
+    """True if ``exc`` means the database could not be reached (so callers need no psycopg)."""
+    return isinstance(exc, psycopg.OperationalError)
+
+
+def claim_run(conn: psycopg.Connection, job: str, slot, manual: bool) -> int | None:
+    """Claim (job, slot) as a 'running' row; its id, or None if already claimed (UNIQUE).
+    ``conn`` must be autocommit, or the failed INSERT would poison the transaction."""
+    try:
+        row = conn.execute(
+            "INSERT INTO job_runs (job, slot, manual) VALUES (%s, %s, %s) RETURNING id",
+            (job, slot, manual)).fetchone()
+    except psycopg.errors.UniqueViolation:
+        return None
+    return int(row[0])
+
+
+def finish_run(conn: psycopg.Connection, run_id: int, status: str, verdict: str | None,
+               log: str) -> None:
+    conn.execute(
+        "UPDATE job_runs SET finished_at = now(), status = %s, verdict = %s, log = %s WHERE id = %s",
+        (status, verdict, log, run_id))

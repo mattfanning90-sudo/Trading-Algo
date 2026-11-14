@@ -159,3 +159,21 @@ def test_doc_keys_owner_filter(pg_backend):
     assert pg_store.doc_keys(conn, "w2", owner="worker") == ["w2.json"]
     assert pg_store.doc_keys(conn, "g", owner="worker") == []
     assert pg_store.doc_keys(conn) == ["g1.json", "w1.json", "w2.json"]
+
+
+def test_claim_run_is_unique_and_finish_run_records(pg_backend):
+    from datetime import UTC, datetime
+    conn = pg_store.shared()
+    slot = datetime(2026, 11, 16, 23, 0, tzinfo=UTC)
+    rid = pg_store.claim_run(conn, "fx", slot, False)
+    assert isinstance(rid, int)
+    assert pg_store.claim_run(conn, "fx", slot, True) is None
+    assert conn.execute("SELECT status FROM job_runs").fetchone()[0] == "running"
+    pg_store.finish_run(conn, rid, "ok", "pass", "log text")
+    row = conn.execute("SELECT status, verdict, log, finished_at FROM job_runs WHERE id=%s", (rid,)).fetchone()
+    assert row[:3] == ("ok", "pass", "log text") and row[3] is not None
+
+
+def test_is_unreachable():
+    assert pg_store.is_unreachable(psycopg.OperationalError("x"))
+    assert not pg_store.is_unreachable(ValueError("x"))

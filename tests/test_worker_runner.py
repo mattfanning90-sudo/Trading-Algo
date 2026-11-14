@@ -82,8 +82,8 @@ def test_false_predicate_skips(monkeypatch):
 
 def test_true_predicate_runs(monkeypatch):
     monkeypatch.setitem(runner.PREDICATES, "equity_missing", lambda a: a == "full")
-    _, log = _steps([S("print('init')", when="equity_missing:full")])
-    assert "init" in log
+    _, log = _steps([S("print('INITOUT')", when="equity_missing:full")])
+    assert "INITOUT\n" in log.replace("$ ", "\n") and "skipped" not in log
 
 
 def test_unknown_predicate_raises():
@@ -112,8 +112,12 @@ def test_stdout_is_redacted_and_prefixed(monkeypatch, capsys):
 
 
 def test_child_env_unbuffered_and_cwd(tmp_path):
-    res, log = _steps([S("import os; print(os.environ['PYTHONUNBUFFERED'], os.getcwd())")])
-    assert "1 " in log
+    from pathlib import Path
+
+    import trading_algo
+    root = str(Path(trading_algo.__file__).resolve().parent.parent)
+    res, log = _steps([S("import os; print('CWD', os.getcwd(), os.environ['PYTHONUNBUFFERED'])")])
+    assert f"CWD {root} 1" in log
 
 
 def test_log_keeps_only_tail():
@@ -155,10 +159,9 @@ def test_failing_step_stops_but_audit_runs(pg_backend, sent):
 def test_same_slot_twice_returns_none(pg_backend, sent):
     job = Job("j", (S("print('x')"),), False)
     assert runner.run_job(job, SLOT) is not None
-    ran = []
     job2 = Job("j", (S("open(%r,'w')" % str(pg_backend / "ran")),), False)
     assert runner.run_job(job2, SLOT) is None
-    assert not (pg_backend / "ran").exists() and ran == []
+    assert not (pg_backend / "ran").exists()
 
 
 def test_manual_flag_recorded(pg_backend):
@@ -199,11 +202,98 @@ def test_exception_in_steps_marks_failed_and_reraises(pg_backend, sent):
     assert _row()[0] == "failed"
 
 
-def test_audit_default_maps_exit_codes(monkeypatch):
-    codes = iter([0, 0, 0, 1])
-    monkeypatch.setattr(runner, "_exec", lambda *a, **k: (next(codes), False))
-    assert runner.audit(PY, None, None, []) == "pass"
-    assert runner.audit(PY, None, None, []) == "error"
+def test_audit_runs_report_then_strict_gate_and_maps_exits(monkeypatch):
+    seen, codes = [], iter([0, 0, 0, 1, 0, 2, 5, 0])
+    monkeypatch.setattr(runner, "_exec", lambda argv, cwd, env, out: (seen.append(argv), (next(codes), False))[1])
+    assert runner.audit("py", None, None, []) == "pass"
+    assert seen == [("py", "-m", "trading_algo.verify"),
+                    ("py", "-m", "trading_algo.verify", "--strict", "--no-alert")]
+    assert runner.audit("py", None, None, []) == "error"
+    assert runner.audit("py", None, None, []) == "unknown"   # gate exit 2
+    assert runner.audit("py", None, None, []) == "pass"      # report's own exit is ignored
+
+
+def test_runner_does_not_import_psycopg():
+    import inspect
+    assert "psycopg" not in runner.__dict__
+    assert "import psycopg" not in inspect.getsource(runner)
+
+
+def test_nul_bytes_are_stripped():
+    log = runner._Log("j", [])
+    log.append("a\x00b\n")
+    assert log.text() == "ab\n"
+
+
+def test_spawn_failure_is_exit_127_and_honours_best_effort():
+    missing = ("/no/such/binary",)
+    res, log = _steps([Step(missing, best_effort=True), S("print('NEXT')")])
+    assert res.ok and "could not start" in log and "NEXT\n" in log
+    res, log = _steps([Step(missing, fallback=(PY, "-c", "print('FB')"))])
+    assert res.ok and "FB\n" in log
+    res, _ = _steps([Step(missing)])
+    assert not res.ok and "exited 127" in res.reason
+
+
+def test_timeout_kills_the_whole_process_group(monkeypatch, tmp_path):
+    import os
+    import time
+    monkeypatch.setattr(runner, "STEP_TIMEOUT_SECONDS", 1)
+    code = ("import subprocess,sys,time;"
+            "p=subprocess.Popen(['sleep','60']);print('GC',p.pid,flush=True);time.sleep(60)")
+    _, log = _steps([S(code)])
+    pid = int(log.split("GC ")[1].split()[0])
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(pid, 9)
+        pytest.fail("grandchild survived the timeout")
+
+
+def test_secret_in_argv_not_in_alert(pg_backend, sent, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_supersecretvalue")
+    step = Step((PY, "-c", "import sys; sys.exit(1)", "ghp_supersecretvalue"))
+    runner.run_job(Job("j", (step,), False), SLOT)
+    assert len(sent) == 1 and "ghp_supersecretvalue" not in sent[0]["message"]
+    assert "[redacted]" in sent[0]["message"]
+
+
+def test_predicate_error_sends_one_alert_and_reraises(pg_backend, sent, monkeypatch):
+    def boom(a):
+        raise RuntimeError("db down")
+    monkeypatch.setitem(runner.PREDICATES, "equity_missing", boom)
+    with pytest.raises(RuntimeError):
+        runner.run_job(Job("j", (S("pass", when="equity_missing:full"),), False), SLOT)
+    assert _row()[0] == "failed"
+    assert [a["event"] for a in sent] == ["worker_job_failed"]
+
+
+def test_stale_shared_connection_still_runs_the_job(pg_backend, sent):
+    from trading_algo import pg_store
+    conn = pg_store.shared()
+    pid = conn.info.backend_pid
+    with pg_store.connect() as admin:
+        admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+    r = runner.run_job(Job("j", (S("print('RAN')"),), False), SLOT)
+    assert r.status == "ok" and "RAN" in r.log and sent == []
+    assert _row()[0] == "ok"
+
+
+def test_record_failure_retries_once_then_alerts(pg_backend, sent, monkeypatch, capsys):
+    from trading_algo import pg_store
+    calls = []
+
+    def bad(conn, *a):
+        calls.append(1)
+        raise RuntimeError("write failed")
+    monkeypatch.setattr(pg_store, "finish_run", bad)
+    r = runner.run_job(Job("j", (S("print('x')"),), False), SLOT)
+    assert r.status == "ok" and len(calls) == 2
+    assert [a["event"] for a in sent] == ["worker_record_failed"]
 
 
 def test_db_unreachable_skips_and_alerts(monkeypatch, sent):
