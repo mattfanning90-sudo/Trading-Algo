@@ -1,6 +1,6 @@
 # Railway hosting — piece 1: the foundation
 
-**Status:** approved by Matt 2026-11-14 (v2)
+**Status:** v3: approved v2 plus Matt's "no password, public" change (2026-11-14), awaiting his OK on the change
 **Date:** 2026-11-14
 **Owner:** Matt Fanning
 **Branch:** `feat/railway-hosting` (worktree `~/Trading-Algo-railway`)
@@ -30,7 +30,7 @@ same pattern over 500+ runs (median ~80 min late, worst ~8 h; day trader 2–6 o
 
 **The bigger picture: four pieces, this document is piece 1 only**
 1. **Foundation (this design):** the books run on Railway on time, Postgres is
-   where everything lives, and a private website shows the Mac app screens.
+   where everything lives, and a public website shows the Mac app screens.
 2. Real-time: live prices on screen and/or more frequent decisions (the second
    is a strategy change and gets backtested first; see `obsidian/Infrastructure/24-7 Trading.md`).
 3. Research from the website.
@@ -46,9 +46,11 @@ web service that can grow.
 - G1. Every scheduled book run happens on Railway, on time.
 - G2. Postgres is the single source of truth for every book and everything the
   website shows.
-- G3. A private website on Railway, behind a login, that shows the Mac app
+- G3. A **public** website on Railway, with no login, that shows the Mac app
   screens (Midnight home screen and book screens), with today's terminal
-  dashboard still reachable as the "classic" view.
+  dashboard still reachable as the "classic" view. Matt, 2026-11-14: "it
+  doesn't need a password as it's just paper and i want to share it with
+  people".
 - G4. Nothing about the strategy changes. Same commands, same UTC schedule, same
   costs, same decisions given the same data. Only *where* and *how punctually*
   it runs changes.
@@ -67,7 +69,7 @@ web service that can grow.
 
 **Non-goals (later pieces or never)**
 - Live prices or more frequent trading (piece 2). Research or chat (pieces 3–4).
-- Logins for other people. Piece 1 has one login, Matt's. Nothing in the
+- Logins of any kind. Piece 1 is public and read-only. Nothing in the
   database layout may make adding user accounts later anything more than adding
   a table and a column.
 - Moving the tests (`ci.yml`) or the heavy research jobs (`backtest.yml`,
@@ -84,7 +86,17 @@ web service that can grow.
 - The website showing an old snapshot as if it were live (for example the
   `state/*.json` files that are in git getting baked into the container image).
 - The database reachable from the internet.
-- The website able to change a book. It is read-only towards the books.
+- The website able to change a book, or anything else. It is a public,
+  read-only window: no route accepts a write, and its database login can only
+  read.
+- Visitors able to make the site download market data on every visit. Today
+  the classic view downloads every region's prices on each refresh
+  (`paper_trade.py:194` `data.load_region(region, cfg.START, use_cache=False)`),
+  and an open tab refreshes every 5 seconds (`static/app.js:3750`). A few
+  visitors could get Railway blocked by Yahoo, which could also break the
+  trading runs.
+- The site revealing a secret (a token, the database address, an API key) in
+  any page or API response.
 - Losing any book history, or a strategy change slipping in under cover of the move.
 
 ## 3. Constraints
@@ -158,15 +170,17 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
   the experiment ledger. In file mode those calls map to today's files; in
   Postgres mode they map to tables.
 - What lives in Postgres:
-  - `books`: one row per account, the book as JSONB (today's `books` table, now
-    in Postgres).
+  - `books`: one row per account (today's `books` table, now in Postgres). The
+    book is stored as Postgres `json`, which keeps the text exactly as written.
+    `jsonb` would re-sort the keys, and the engines may rely on key order.
+    *(Changed in the plan, 2026-11-14.)*
   - Named documents: champions, swarm logs, FX backtest caches, the equity
-    backtest cache, permutation-test results, run manifests.
-  - The experiment ledger (append-only rows).
+    backtest cache, permutation-test results.
   - `job_runs`: one row per run (job, the scheduled slot it serves, start, end,
     outcome, audit verdict, the last part of its log).
-  - Website memory (for example the home screen's "already seen" marker, today a
-    file from `home/seen.py`).
+  - Run manifests and the experiment ledger stay as files. Only research
+    backtests off Railway write them, and nothing on Railway reads them.
+    *(Changed in the plan, 2026-11-14.)*
 - In Postgres mode nothing under `state/` is read or written, and the
   JSON-alongside-the-database copy stops (the BACKLOG item "SQLite the sole
   source of truth" is done for Postgres mode). File mode keeps both, so nothing
@@ -182,9 +196,9 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 - Locking: when on Postgres, `account_lock` uses a Postgres advisory lock (a
   lock held by the database, so it works for any process that connects), not a
   file lock. Manual runs therefore stay safe alongside the scheduler.
-- The website connects with a read-only database login that can write only the
-  website-memory table *(my call: makes "the website can't change a book" a
-  database rule, not just a code habit).*
+- The website connects with a database login that can only read *(my call:
+  this makes "the website can't change anything" a database rule, not just a
+  code habit, which matters more now the site is public).*
 - Adding user accounts later = a `users` table plus an owner column on
   `books`. Nothing here may block that.
 
@@ -230,22 +244,32 @@ Calls marked *(my call)* were made by Claude and are open to Matt's correction.
 
 ### 5.4 The website
 - The existing built-in Python web server, listening on `0.0.0.0:$PORT`.
+- **Public, no login (Matt, 2026-11-14).** Anyone with the link sees every page.
+- **Going public is deliberate.** The start command passes `--public`. Without
+  it, binding to anything but this machine still refuses to start, so a laptop
+  run can't accidentally expose itself *(my call: keeps today's local safety
+  guard, `server.warn_if_public_bind`)*.
+- **Read-only.** The server answers reading requests only (GET, HEAD). Any
+  write request (POST, PUT, DELETE) gets "not allowed". Its database login can
+  only read (5.2).
+- **Prices are shared, not per visitor** *(my call)*. The website downloads
+  market data at most once every 15 minutes per book, however many people are
+  looking; every visitor in between gets the saved copy. 15 minutes matches
+  both Yahoo's own delay and the book screens' existing `live_marks.py`
+  (`ttl=900`).
+- **No secrets in responses.** No page or API response may contain the value of
+  any environment variable holding a secret, token, password or database
+  address.
 - Pages: the Midnight home screen as the landing page, the book screens as they
   land from `feat/mac-dashboard`, and today's terminal dashboard as the
   "classic" view.
-- Login: one password (Railway variable `SITE_PASSWORD`) entered on a login
-  page; a signed session cookie (HttpOnly, Secure, SameSite=Lax, secret in
-  `SESSION_SECRET`). Every page and `/api` route except the login page and
-  `/healthz` requires it *(my call over browser pop-up "basic auth": it can log
-  out and suits later chat/research pages)*.
 - `/healthz` touches neither the database nor market data. Railway's health
   check uses it.
 - The home screen on the web reads job health from `job_runs`, not from
-  GitHub's run list, and stores "already seen" in the database. The "sync from
-  GitHub" step is skipped because the database is always current.
-- Prices: the book screens' background price fetch (`live_marks.py`) runs as
-  built. Its cache lives in the web container and is lost on redeploy, which
-  is acceptable.
+  GitHub's run list. The "sync from GitHub" step is skipped because the database
+  is always current. The home screen's "new since you last looked" marker
+  (`home/seen.py`) is left out on the website for now. On a shared site it
+  would have to be per visitor, which is a later nicety *(my call)*.
 
 ### 5.5 Backups and history
 - Railway's Postgres backups: daily, weekly and monthly all switched on.
@@ -339,10 +363,16 @@ The website replaces it. Piece 1 makes no changes to the Mac app.
   contains no `state/` directory.
 - AC5. The worker's timetable equals the five workflows' schedules and command
   order (tested against a saved copy of today's workflow files).
-- AC6. Without a valid session, every page and `/api` route except login and
-  `/healthz` refuses. A wrong password is refused. The cookie has the HttpOnly,
-  Secure and SameSite flags.
-- AC7. The website's database login cannot write a book (a test write fails).
+- AC6. The website:
+  - serves every page with no login;
+  - refuses to start on a public address without `--public`;
+  - answers any POST, PUT or DELETE with 405;
+  - lets 10 visits to the classic view within 15 minutes cause at most one
+    market-data download per region;
+  - never puts the value of a secret-holding environment variable in any
+    response.
+- AC7. The website's database login cannot write anything: a test insert into
+  every table fails.
 - AC8. Two workers started together: only one schedules, and no job runs twice
   for the same slot.
 - AC9. The trial in 5.7 step 3 passes all of its checks, and the way back in
@@ -356,6 +386,10 @@ The website replaces it. Piece 1 makes no changes to the Mac app.
 - **Mac app:** retired; the website replaces it (5.8). Matt: "decline mac app".
 - **On-time runs change some results:** accepted as a known difference (G4).
   Matt: "yes ok we need more accurate".
+- **No login; the Railway site is public (after the design was approved,
+  2026-11-14).** Matt: "it doesn't need a password as it's just paper and i want
+  to share it with people". This changes G3, 5.4, AC6 and AC7, and adds two
+  anti-goals: per-visit market-data downloads, and secrets in responses.
 
 ## 8. Left to the builder
 - Module and file names; table definitions; the Dockerfile and Railway config.
