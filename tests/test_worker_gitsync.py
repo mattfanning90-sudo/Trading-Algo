@@ -34,6 +34,7 @@ def _make_state(root: Path):
     (root / "champions_matt.json").write_text('{ "b":1,\n "a" : [1, 2.50] }\n')
     (root / "permtest_matt.json").write_text('{"p": 0.5}')
     (root / "backtest_equity.json").write_text('{"s": 1}')
+    gitsync.make_self_contained(str(root))   # rows must be in the .db file, not an ignored -wal
 
 
 def _push_from_clone(url, tmp_path, name, edit):
@@ -239,3 +240,71 @@ def test_bootstrap_cli_works_in_any_mode(pg_backend, remote, tmp_path, monkeypat
     monkeypatch.delenv("WORKER_MODE", raising=False)
     assert gitsync.main(["bootstrap", "--workdir", str(tmp_path / "wd"), "--remote", url]) == 0
     assert pg_store.book_accounts(pg_store.shared(), "paper_books.db") == ["full"]
+
+
+# ---- fix round 1 ----
+
+def _save_text(store, account, text):
+    from trading_algo import pg_store
+    pg_store.book_save(pg_store.shared(), store, account, text)
+
+
+def test_type_only_change_reaches_the_committed_db(pg_seeded, remote, tmp_path):
+    """T11-I1: 100.0 -> 100 and true -> 1 compare equal in Python but are different JSON."""
+    url, bare = remote
+    wd = str(tmp_path / "wd")
+    _save_text("paper_books.db", "full", '{"cash": 100.0, "flag": true}')
+    gitsync.sync(wd, remote=url)
+    _save_text("paper_books.db", "full", '{"cash": 100, "flag": 1}')
+    assert gitsync.sync(wd, remote=url) == "committed"
+    f = tmp_path / "t.db"
+    f.write_bytes(_show(bare, "state/paper_books.db"))
+    got = sqlite3.connect(f).execute("SELECT state FROM books WHERE account='full'").fetchone()[0]
+    assert json.loads(got) == {"cash": 100, "flag": 1}
+    assert '"flag": 1' in got and '"cash": 100,' in got
+    assert '"flag": 1' in _show(bare, "state/paper_state_full.json").decode()
+
+
+def test_zero_books_refuses_and_commits_nothing(pg_backend, remote, tmp_path, monkeypatch):
+    """T11-I2a: an empty/wrong database must never become a commit that blanks the books."""
+    url, bare = remote
+    head = _g(bare, "rev-parse", "main")
+    sent = []
+    monkeypatch.setattr(gitsync, "notify", lambda *a, **k: sent.append((a, k)))
+    with pytest.raises(gitsync.GitSyncError):
+        gitsync.sync(str(tmp_path / "wd"), remote=url)
+    assert _g(bare, "rev-parse", "main") == head
+    assert sent[0][0][0] == "worker_gitsync_refused" and sent[0][1]["level"] == "error"
+
+
+def test_orphans_are_reported_once_and_never_deleted(pg_seeded, remote, tmp_path, monkeypatch):
+    """T11-I2b: books/docs git holds but Postgres lacks are warned about, kept, and the rest commits."""
+    from trading_algo import pg_store
+    url, bare = remote
+    conn = pg_store.shared()
+    conn.execute("DELETE FROM books WHERE store = 'fx_books.db' AND account = 'matt'")
+    conn.execute("DELETE FROM docs WHERE key = 'champions_matt.json'")
+    _bump(555.0)
+    sent = []
+    monkeypatch.setattr(gitsync, "notify", lambda *a, **k: sent.append((a, k)))
+    assert gitsync.sync(str(tmp_path / "wd"), remote=url) == "committed"
+    orphan = [s for s in sent if s[0][0] == "worker_gitsync_orphans"]
+    assert len(orphan) == 1 and orphan[0][1]["level"] == "warning"
+    assert "matt" in orphan[0][0][1] and "champions_matt.json" in orphan[0][0][1]
+    names = _g(bare, "ls-tree", "-r", "--name-only", "main")
+    assert "state/fx_state_matt.json" in names and "state/champions_matt.json" in names
+    f = tmp_path / "fx.db"
+    f.write_bytes(_show(bare, "state/fx_books.db"))
+    assert storage.sqlite_load(str(f), "matt") is not None
+    assert json.loads(_show(bare, "state/paper_state_full.json"))["cash"] == 555.0
+
+
+def test_stale_git_lock_self_heals_by_reclone(pg_seeded, remote, tmp_path):
+    """T11-m2: a lock left by a killed git process must not wedge every later night."""
+    url, bare = remote
+    wd = tmp_path / "wd"
+    gitsync.sync(str(wd), remote=url)
+    (wd / ".git" / "index.lock").write_text("")
+    _bump(321.0)
+    assert gitsync.sync(str(wd), remote=url) == "committed"
+    assert json.loads(_show(bare, "state/paper_state_full.json"))["cash"] == 321.0

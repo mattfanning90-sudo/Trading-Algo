@@ -292,3 +292,33 @@ def test_export_is_one_consistent_snapshot(pg_backend, tmp_path, monkeypatch):
     second = tmp_path / "second"; state_io.export_dir(str(second))
     assert (second / "fx_state_late.json").exists()
     assert (second / "champions_late.json").exists()
+
+
+def test_export_rewrites_db_when_only_the_json_type_changed(pg_backend, tmp_path):
+    """T11-I1: 100.0 vs 100 and true vs 1 are equal as Python values, different as JSON."""
+    from trading_algo import pg_store
+    conn = pg_store.shared()
+    pg_store.book_save(conn, "paper_books.db", "full", '{"cash": 100.0, "flag": true}')
+    dst = tmp_path / "dst"; state_io.export_dir(str(dst))
+    pg_store.book_save(conn, "paper_books.db", "full", '{"cash": 100, "flag": 1}')
+    state_io.export_dir(str(dst))
+    raw = json.dumps(storage.sqlite_load(str(dst / "paper_books.db"), "full"))
+    assert raw == '{"cash": 100, "flag": 1}'
+    assert (dst / "paper_state_full.json").read_text() == json.dumps({"cash": 100, "flag": 1}, indent=2)
+
+
+def test_compare_sees_numeric_and_boolean_type_differences(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    for d, book, doc in ((a, {"cash": 100.0, "f": True, "z": 0.0}, '{"k": 1.0}'),
+                         (b, {"cash": 100, "f": 1, "z": -0.0}, '{"k": 1}')):
+        d.mkdir()
+        storage.atomic_write_json(str(d / "paper_state_full.json"), book)
+        (d / "champions_x.json").write_text(doc)
+    out = state_io.compare(str(a), str(b))
+    assert any("paper_books.db/full" in line for line in out)
+    assert any("champions_x.json" in line for line in out)
+    # key order alone is still not a difference
+    c = tmp_path / "c"; c.mkdir()
+    storage.atomic_write_json(str(c / "paper_state_full.json"), {"z": 0.0, "f": True, "cash": 100.0})
+    (c / "champions_x.json").write_text('{"k": 1.0}')
+    assert state_io.compare(str(a), str(c)) == []

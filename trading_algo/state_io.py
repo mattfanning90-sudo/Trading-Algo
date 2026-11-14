@@ -127,9 +127,13 @@ def _iso(v: object) -> object:
     return v
 
 
-def _stored_book(db: str, account: str) -> dict | None:
-    """The book a ``.db`` holds, read WITHOUT touching the file (no WAL switch,
-    no change-counter bump: ``storage.sqlite_load`` would alter its bytes)."""
+def _stored_text(db: str, account: str) -> str | None:
+    """The raw JSON text a ``.db`` holds for ``account``, unparsed (a parsed
+    comparison cannot tell 100 from 100.0 or true from 1).
+
+    Opens with ``mode=ro`` so this never writes a row, but on a WAL-mode db SQLite
+    still creates ``-wal``/``-shm`` sidecars: gitsync's finalise step cleans them,
+    a plain ``state_io export`` may leave them behind."""
     if not os.path.exists(db):
         return None
     try:
@@ -140,7 +144,7 @@ def _stored_book(db: str, account: str) -> dict | None:
             conn.close()
     except sqlite3.Error:
         return None
-    return json.loads(row[0]) if row else None
+    return row[0] if row else None
 
 
 def export_dir(dst: str) -> dict[str, int]:
@@ -179,7 +183,7 @@ def export_dir(dst: str) -> dict[str, int]:
         db = os.path.join(dst, store)
         # sqlite_save stamps updated_at, so saving an unchanged book would still
         # rewrite the .db bytes and make every nightly sync a commit.
-        if _stored_book(db, account) != state:
+        if _stored_text(db, account) != json.dumps(state, indent=2, allow_nan=False):
             storage.sqlite_save(db, account, state)
     for key, text in docs_out:
         storage._atomic_write_text(os.path.join(dst, key), text)
@@ -189,9 +193,16 @@ def export_dir(dst: str) -> dict[str, int]:
     return {"books": books, "docs": docs, "job_runs": len(runs)}
 
 
+def _canon(obj: object) -> str:
+    """Canonical JSON text: key order ignored, but 100 != 100.0, true != 1, -0.0 != 0.0
+    (Python's ``==`` would call each pair equal)."""
+    return json.dumps(obj, sort_keys=True, allow_nan=False)
+
+
 def _diff_keys(a: object, b: object) -> str:
     if isinstance(a, dict) and isinstance(b, dict):
-        keys = sorted(k for k in a.keys() | b.keys() if k not in a or k not in b or a[k] != b[k])
+        keys = sorted(k for k in a.keys() | b.keys()
+                      if k not in a or k not in b or _canon(a[k]) != _canon(b[k]))
         return "differs at key" + ("s " if len(keys) > 1 else " ") + ", ".join(repr(k) for k in keys)
     return "differs"
 
@@ -207,7 +218,7 @@ def compare(a: str, b: str) -> list[str]:
             label = f"book {store}/{account}"
             if sa is None or sb is None:
                 out.append(f"{label}: missing in {'first' if sa is None else 'second'} directory")
-            elif sa != sb:
+            elif _canon(sa) != _canon(sb):
                 out.append(f"{label}: {_diff_keys(sa, sb)}")
     names = {n for d in (a, b) for n in _doc_names(d) if storage.doc_owner(n) == "worker"}
     for name in sorted(names):
@@ -215,7 +226,7 @@ def compare(a: str, b: str) -> list[str]:
         ea, eb = os.path.exists(pa), os.path.exists(pb)
         if not (ea and eb):
             out.append(f"doc {name}: missing in {'second' if ea else 'first'} directory")
-        elif json.loads(_read_text(pa)) != json.loads(_read_text(pb)):
+        elif _canon(json.loads(_read_text(pa))) != _canon(json.loads(_read_text(pb))):
             out.append(f"doc {name}: {_diff_keys(json.loads(_read_text(pa)), json.loads(_read_text(pb)))}")
     return out
 

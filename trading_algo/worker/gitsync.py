@@ -10,12 +10,21 @@ retried by REDOING THE WHOLE CYCLE from a fresh checkout (never a rebase, which
 a shallow clone may lack the history for; never a force push, which could erase
 someone else's commit). Nothing here touches git config: identity is passed per
 command with ``-c``.
+
+Deletion is deliberately NOT automatic. A book or document that Postgres lacks
+but main still holds is an ORPHAN: it is kept, and one ``worker_gitsync_orphans``
+warning names it. If a wrong or empty DATABASE_URL were allowed to delete, one
+bad night would commit the removal of every book, blank the public site and cut
+the way back to GitHub. For the same reason a snapshot with ZERO books is
+refused outright (``worker_gitsync_refused``). Removing a book for real is a
+manual ``git rm``.
 """
 from __future__ import annotations
 
 import argparse
 import gc
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -70,7 +79,19 @@ def _git(workdir: str, *args: str) -> str:
 
 
 def checkout(workdir: str, remote: str) -> None:
-    """Make ``workdir`` an exact, clean copy of origin/main."""
+    """Make ``workdir`` an exact, clean copy of origin/main. If an existing
+    workdir will not update (e.g. a stale ``index.lock`` from a git process the
+    runner killed), delete it and re-clone ONCE rather than fail every night."""
+    if not os.path.isdir(os.path.join(workdir, ".git")):
+        return _checkout(workdir, remote)
+    try:
+        _checkout(workdir, remote)
+    except GitSyncError:
+        shutil.rmtree(workdir, ignore_errors=True)
+        _checkout(workdir, remote)
+
+
+def _checkout(workdir: str, remote: str) -> None:
     if not os.path.isdir(os.path.join(workdir, ".git")):
         os.makedirs(os.path.dirname(os.path.abspath(workdir)), exist_ok=True)
         _git(os.path.dirname(os.path.abspath(workdir)),
@@ -134,13 +155,54 @@ def _has_staged(workdir: str) -> bool:
         raise
 
 
+def _db_accounts(db: str) -> set[str]:
+    """Accounts in a ``.db``, read-only so the file's bytes are not disturbed
+    (``storage.sqlite_accounts`` would switch it to WAL and bump its change counter)."""
+    if not os.path.exists(db):
+        return set()
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            return {r[0] for r in conn.execute("SELECT account FROM books")}
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return set()
+
+
+def _orphans(state: str) -> list[str]:
+    """Worker-owned books/docs in the checkout that Postgres no longer holds."""
+    from trading_algo import pg_store, storage
+    conn = pg_store.shared()
+    out: list[str] = []
+    for store, prefix in state_io.BOOK_STORES.items():
+        have = set(pg_store.book_accounts(conn, store))
+        out += [f"{store} book '{a}'" for a in sorted(_db_accounts(os.path.join(state, store))
+                                      | set(state_io._mirror_accounts(state, prefix))) if a not in have]
+    docs = set(pg_store.doc_keys(conn, owner="worker"))
+    out += [f"document {n}" for n in state_io._doc_names(state)
+            if storage.doc_owner(n) == "worker" and n not in docs]
+    return out
+
+
 def _cycle(workdir: str, remote: str) -> bool:
     """checkout -> import git-owned -> export -> commit. True if a commit was made."""
     checkout(workdir, remote)
     state = os.path.join(workdir, "state")
     os.makedirs(state, exist_ok=True)
     state_io.import_dir(state, git_owned_only=True)
-    state_io.export_dir(state)
+    counts = state_io.export_dir(state)
+    if counts["books"] == 0:
+        msg = ("The nightly state export was refused: the database holds no books at all, "
+               "which usually means the wrong or an empty database. Nothing was committed.")
+        notify("worker_gitsync_refused", msg, level="error")
+        raise GitSyncError(msg)
+    orphans = _orphans(state)
+    if orphans:
+        notify("worker_gitsync_orphans",
+               "GitHub still holds items the database no longer has (kept, not deleted): "
+               + "; ".join(orphans) + ". Remove them by hand if they were deleted on purpose.",
+               level="warning")
     make_self_contained(state)
     _git(workdir, "add", "state/")
     if not _has_staged(workdir):
