@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Iterator
 
 import psycopg
+from psycopg import sql
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS books (store text NOT NULL, account text NOT NULL, state json NOT NULL,
@@ -69,8 +70,37 @@ def reset_shared(conn: psycopg.Connection | None = None) -> None:
 
 
 def migrate(conn: psycopg.Connection) -> None:
-    """Create the tables if missing. Idempotent; never called by the web service."""
+    """Create the tables if missing, and the website's read-only login when
+    ``WEB_DB_PASSWORD`` is set. Idempotent; never called by the web service."""
     conn.execute(_DDL)
+    password = os.environ.get("WEB_DB_PASSWORD")
+    if password:
+        _ensure_web_role(conn, os.environ.get("WEB_DB_ROLE", "web_ro"), password)
+
+
+_WEB_TABLES = ("books", "docs", "job_runs")
+
+
+def _ensure_web_role(conn: psycopg.Connection, role: str, password: str) -> None:
+    """Create or re-password ``role`` (LOGIN) and give it read-only access.
+
+    DDL cannot take bind parameters, so the names and the password are composed
+    with ``psycopg.sql`` (Identifier / Literal), which quote them safely:
+    https://www.psycopg.org/psycopg3/docs/api/sql.html
+    """
+    name, pw = sql.Identifier(role), sql.Literal(password)
+    try:
+        conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(name, pw))
+    except (psycopg.errors.DuplicateObject, psycopg.errors.UniqueViolation):
+        # Already there, or another migrate won the race: rotate the password.
+        conn.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(name, pw))
+    schema = conn.execute("SELECT current_schema()").fetchone()[0]
+    tables = sql.SQL(", ").join(sql.Identifier(schema, t) for t in _WEB_TABLES)
+    # Revoke first so the grants are exactly these and nothing left over.
+    conn.execute(sql.SQL("REVOKE ALL ON TABLE {} FROM {}").format(tables, name))
+    conn.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM {}").format(sql.Identifier(schema), name))
+    conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), name))
+    conn.execute(sql.SQL("GRANT SELECT ON TABLE {} TO {}").format(tables, name))
 
 
 def book_load(conn: psycopg.Connection, store: str, account: str) -> dict | None:
