@@ -216,7 +216,7 @@ def test_audit_runs_report_then_strict_gate_and_maps_exits(monkeypatch):
 def test_runner_does_not_import_psycopg():
     import inspect
     assert "psycopg" not in runner.__dict__
-    assert "import psycopg" not in inspect.getsource(runner)
+    assert "psycopg" not in inspect.getsource(runner)
 
 
 def test_nul_bytes_are_stripped():
@@ -238,10 +238,12 @@ def test_spawn_failure_is_exit_127_and_honours_best_effort():
 def test_timeout_kills_the_whole_process_group(monkeypatch, tmp_path):
     import os
     import time
-    monkeypatch.setattr(runner, "STEP_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(runner, "STEP_TIMEOUT_SECONDS", 2)
     code = ("import subprocess,sys,time;"
             "p=subprocess.Popen(['sleep','60']);print('GC',p.pid,flush=True);time.sleep(60)")
+    t0 = time.monotonic()
     _, log = _steps([S(code)])
+    assert time.monotonic() - t0 < 10  # a leader-only kill leaves the grandchild holding the pipe
     pid = int(log.split("GC ")[1].split()[0])
     for _ in range(50):
         try:
@@ -277,7 +279,7 @@ def test_stale_shared_connection_still_runs_the_job(pg_backend, sent):
     conn = pg_store.shared()
     pid = conn.info.backend_pid
     with pg_store.connect() as admin:
-        admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+        admin.execute("SELECT pg_terminate_backend(%s, 5000)", (pid,))
     r = runner.run_job(Job("j", (S("print('RAN')"),), False), SLOT)
     assert r.status == "ok" and "RAN" in r.log and sent == []
     assert _row()[0] == "ok"
@@ -308,3 +310,38 @@ def test_db_unreachable_skips_and_alerts(monkeypatch, sent):
     assert r.status == "failed" and r.verdict is None and not ran
     assert sent[-1]["event"] == "worker_db_unreachable" and sent[-1]["level"] == "error"
     assert "j" in sent[-1]["message"] and "2026-11-16" in sent[-1]["message"]
+
+
+def test_lost_claim_reply_still_runs_the_job(pg_backend, sent, monkeypatch):
+    from trading_algo import pg_store
+    real, calls = pg_store.claim_run, []
+
+    def lossy(*a, **k):
+        calls.append(1)
+        rid = real(*a, **k)
+        if len(calls) == 1:
+            raise psycopg.OperationalError("reply lost")
+        return rid
+    psycopg = pytest.importorskip("psycopg")
+    monkeypatch.setattr(pg_store, "claim_run", lossy)
+    r = runner.run_job(Job("j", (S("print('RAN')"),), False), SLOT)
+    assert len(calls) == 2 and r is not None and r.status == "ok" and "RAN" in r.log
+    assert _row()[0] == "ok" and sent == []
+
+
+def test_injected_conn_is_not_reset_on_record_retry(pg_backend, sent, monkeypatch):
+    from trading_algo import pg_store
+    mine = pg_store.connect()
+    resets, real, n = [], pg_store.finish_run, []
+    monkeypatch.setattr(pg_store, "reset_shared", lambda: resets.append(1))
+
+    def flaky(conn, *a):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("once")
+        return real(conn, *a)
+    monkeypatch.setattr(pg_store, "finish_run", flaky)
+    r = runner.run_job(Job("j", (S("pass"),), False), SLOT, conn=mine)
+    assert r.status == "ok" and not mine.closed and resets == [] and sent == []
+    assert _row()[0] == "ok"
+    mine.close()

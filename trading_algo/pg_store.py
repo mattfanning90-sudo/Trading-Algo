@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import uuid
 from collections.abc import Iterator
 
 import psycopg
@@ -140,15 +141,23 @@ def is_unreachable(exc: BaseException) -> bool:
     return isinstance(exc, psycopg.OperationalError)
 
 
-def claim_run(conn: psycopg.Connection, job: str, slot, manual: bool) -> int | None:
+def claim_run(conn: psycopg.Connection, job: str, slot, manual: bool,
+              token: str | None = None) -> int | None:
     """Claim (job, slot) as a 'running' row; its id, or None if already claimed (UNIQUE).
-    ``conn`` must be autocommit, or the failed INSERT would poison the transaction."""
+    The row's log is stamped ``claim:<token>`` (finish_run overwrites it), so a caller
+    retrying after a lost reply recognises its own committed row instead of mistaking
+    it for a duplicate. ``conn`` must be autocommit, or the failed INSERT would
+    poison the transaction."""
+    tag = f"claim:{token or uuid.uuid4()}"
     try:
         row = conn.execute(
-            "INSERT INTO job_runs (job, slot, manual) VALUES (%s, %s, %s) RETURNING id",
-            (job, slot, manual)).fetchone()
+            "INSERT INTO job_runs (job, slot, manual, log) VALUES (%s, %s, %s, %s) RETURNING id",
+            (job, slot, manual, tag)).fetchone()
     except psycopg.errors.UniqueViolation:
-        return None
+        ours = conn.execute(
+            "SELECT id FROM job_runs WHERE job = %s AND slot = %s AND status = 'running' AND log = %s",
+            (job, slot, tag)).fetchone()
+        return int(ours[0]) if ours else None
     return int(row[0])
 
 

@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import threading
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -183,13 +184,13 @@ def _when(slot: datetime) -> str:
     return f"{s:%H:%M} UTC on {s:%Y-%m-%d}"
 
 
-def _claim(conn, job: Job, slot: datetime, manual: bool):
+def _claim(conn, job: Job, slot: datetime, manual: bool, token: str):
     """(conn, run_id|None). One retry on a fresh shared connection if it went stale."""
     from trading_algo import pg_store
     for attempt in (1, 2):
         try:
             c = pg_store.shared() if conn is None else conn
-            return c, pg_store.claim_run(c, job.name, slot, manual)
+            return c, pg_store.claim_run(c, job.name, slot, manual, token)
         except Exception as exc:
             if not pg_store.is_unreachable(exc) or attempt == 2:
                 raise
@@ -207,8 +208,10 @@ def run_job(job: Job, slot: datetime, *, conn=None, python: str = sys.executable
     from trading_algo import pg_store
 
     secrets = _secret_values(env)
+    owns_shared = conn is None
+    token = uuid.uuid4().hex  # same token on the retry: a committed-but-unacknowledged claim is ours
     try:
-        conn, run_id = _claim(conn, job, slot, manual)
+        conn, run_id = _claim(conn, job, slot, manual, token)
     except Exception as exc:
         if not pg_store.is_unreachable(exc):
             raise
@@ -238,24 +241,27 @@ def run_job(job: Job, slot: datetime, *, conn=None, python: str = sys.executable
             verdict = audit_fn(python, cwd, env, log)
     except Exception as exc:
         log.append(f"worker error: {exc!r}")
-        _record(conn, run_id, "failed", verdict, log.text(), job, slot, secrets)
+        _record(conn, run_id, "failed", verdict, log.text(), job, slot, secrets, owns_shared)
         alert(f"the worker hit an error: {exc!r}")
         raise
-    _record(conn, run_id, status, verdict, log.text(), job, slot, secrets)
+    _record(conn, run_id, status, verdict, log.text(), job, slot, secrets, owns_shared)
     if status == "failed" or verdict == "error":
         alert(reason or "the audit gate reported an error")
     return RunResult(status, verdict, log.text())
 
 
-def _record(conn, run_id, status, verdict, text, job: Job, slot: datetime, secrets) -> None:
+def _record(conn, run_id, status, verdict, text, job: Job, slot: datetime, secrets,
+            owns_shared: bool) -> None:
     """Write the outcome; if that fails, say so loudly (the result is still returned)."""
     from trading_algo import pg_store
     try:
         try:
             pg_store.finish_run(conn, run_id, status, verdict, text)
         except Exception:
-            pg_store.reset_shared()  # one retry on a fresh connection
-            pg_store.finish_run(pg_store.shared(), run_id, status, verdict, text)
+            if owns_shared:  # an injected conn is never closed or replaced
+                pg_store.reset_shared()
+                conn = pg_store.shared()
+            pg_store.finish_run(conn, run_id, status, verdict, text)
     except Exception as exc:
         print(_redact(f"[{job.name}] could not record the run: {exc!r}", secrets), flush=True)
         notifications.notify(

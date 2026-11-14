@@ -177,3 +177,14 @@ def test_claim_run_is_unique_and_finish_run_records(pg_backend):
 def test_is_unreachable():
     assert pg_store.is_unreachable(psycopg.OperationalError("x"))
     assert not pg_store.is_unreachable(ValueError("x"))
+
+
+def test_claim_run_recognises_its_own_token_but_not_a_stranger(pg_backend):
+    from datetime import UTC, datetime
+    conn = pg_store.shared()
+    slot = datetime(2026, 11, 16, 23, 0, tzinfo=UTC)
+    rid = pg_store.claim_run(conn, "fx", slot, False, "tok")
+    assert pg_store.claim_run(conn, "fx", slot, False, "tok") == rid       # our own retry
+    assert pg_store.claim_run(conn, "fx", slot, False, "other") is None    # genuine duplicate
+    pg_store.finish_run(conn, rid, "ok", None, "done")
+    assert pg_store.claim_run(conn, "fx", slot, False, "tok") is None      # finished: not a retry
