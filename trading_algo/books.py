@@ -59,12 +59,35 @@ def read(kind: str, account: str) -> dict:
 _peek_cache: dict[str, tuple[float, dict | None]] = {}
 
 
+_pg_cache: dict[tuple[str, str], tuple[object, dict | None]] = {}
+
+
+def _peek_pg(kind: str, account: str) -> dict | None:
+    """One cheap stamp query per poll; the whole book is re-read only when its
+    ``updated_at`` moved (books can reach megabytes)."""
+    db = _mod(kind)._db_path()
+    key = (os.path.basename(db), account)
+    stamp = storage.db_stamp(db, account)
+    if stamp is None:
+        _pg_cache.pop(key, None)
+        return None
+    hit = _pg_cache.get(key)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    state = storage.db_load(db, account)
+    if state is None:               # deleted between the two queries
+        _pg_cache.pop(key, None)
+        return None
+    _pg_cache[key] = (stamp, state)
+    return state
+
+
 def peek(kind: str, account: str) -> dict | None:
     """The book for display, or None if absent. File mode: json.load with an
     mtime-keyed cache (state files change ~daily but the dashboard polls every
     5s)."""
     if storage.using_postgres():
-        return storage.db_load(_mod(kind)._db_path(), account)
+        return _peek_pg(kind, account)
     path = _path(kind, account)
     try:
         mtime = os.stat(path).st_mtime

@@ -1,6 +1,7 @@
 """All-accounts overview: every paper book on disk rolled up into one AUD view.
 
-Reads only the persisted state files (offline-safe — equity books are shown at
+Reads only the persisted books (file mode: the state files; Postgres mode,
+DATABASE_URL set: the database, via `books`) (offline-safe — equity books are shown at
 their last saved mark, not re-priced), so the ALL ACCOUNTS screen always
 renders even when market data is unreachable.
 """

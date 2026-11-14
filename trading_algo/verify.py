@@ -2,7 +2,9 @@
 
 The backtest suite proves the *maths* is right on a clean price matrix. This
 module proves the *books* are right: it reads the persisted state that the
-schedulers actually wrote (`state/paper_state_*.json`, `state/fx_state_*.json`)
+schedulers actually wrote (file mode: `state/paper_state_*.json`,
+`state/fx_state_*.json`; Postgres mode, DATABASE_URL set: the database, via
+`books`)
 and re-derives, from the trade ledger alone, what a real broker statement would
 have to look like. Anything the ledger can't explain is a finding.
 

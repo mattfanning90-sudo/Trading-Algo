@@ -129,3 +129,13 @@ def test_only_one_leader(pg_backend):
     finally:
         a.close()
         b.close()
+
+
+def test_book_stamp_moves_on_save_and_none_when_absent(pg_backend):
+    conn = pg_store.shared()
+    assert pg_store.book_stamp(conn, "s", "a") is None
+    pg_store.book_save(conn, "s", "a", '{"v": 1}')
+    t1 = pg_store.book_stamp(conn, "s", "a")
+    pg_store.book_save(conn, "s", "a", '{"v": 2}')
+    t2 = pg_store.book_stamp(conn, "s", "a")
+    assert t1 is not None and t2 > t1

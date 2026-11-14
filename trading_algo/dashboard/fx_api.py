@@ -1,6 +1,7 @@
 """FX agent-book snapshot for the terminal dashboard.
 
-Everything comes from the persisted fx_state_{account}.json — decisions carry
+Everything comes from the persisted FX book (file mode: fx_state_{account}.json;
+Postgres mode, DATABASE_URL set: the database, via `books`) — decisions carry
 the agent votes, indicators and "why" text; `daily` carries the attribution.
 Pure read, fully offline; never touches the network.
 

@@ -2,7 +2,8 @@
 
 Finds every paper book on disk — equity sleeves (paper_state_*.json) and FX
 agent books (fx_state_*.json) — and gives each a stable display key, label and
-subtitle. Pure filesystem read; no network, no state mutation. Parsed state
+subtitle. Pure read; no network, no state mutation. File mode reads the state
+files; Postgres mode (DATABASE_URL set) reads the database, both via `books`. Parsed state
 files are cached by mtime so the 5-second poll doesn't re-parse every book on
 every request.
 """

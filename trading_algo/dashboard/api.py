@@ -1,6 +1,7 @@
 """Build the dashboard's JSON state snapshot from the persisted paper account.
 
-Reads paper_state_{account}.json, marks every position to the latest available
+Reads the paper book (file mode: paper_state_{account}.json; Postgres mode,
+DATABASE_URL set: the database, via `books`), marks every position to the latest available
 price, converts each sleeve to the base currency, computes the regime per sleeve,
 and assembles the contract the frontend consumes. Pure read — never mutates state.
 """

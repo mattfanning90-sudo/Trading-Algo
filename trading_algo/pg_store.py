@@ -63,6 +63,13 @@ def book_load(conn: psycopg.Connection, store: str, account: str) -> dict | None
     return row[0] if row else None
 
 
+def book_stamp(conn: psycopg.Connection, store: str, account: str):
+    """The book's ``updated_at`` (cheap change-detector), or ``None`` if no row."""
+    row = conn.execute("SELECT updated_at FROM books WHERE store = %s AND account = %s",
+                       (store, account)).fetchone()
+    return row[0] if row else None
+
+
 def book_save(conn: psycopg.Connection, store: str, account: str, payload: str) -> None:
     """Upsert a book. ``payload`` is JSON text, stored as-is via a ``::json`` cast."""
     conn.execute(

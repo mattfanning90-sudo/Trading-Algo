@@ -218,6 +218,12 @@ def db_load(db_path: str, account: str) -> dict | None:
     return sqlite_load(db_path, account)
 
 
+def db_stamp(db_path: str, account: str):
+    """Postgres only: when ``account``'s book last changed (``None`` if absent)."""
+    pg = _pg()
+    return pg.book_stamp(pg.shared(), _store(db_path), account)
+
+
 def db_save(db_path: str, account: str, state: dict) -> None:
     """Upsert ``account``'s book as one atomic, durable transaction. On Postgres
     the book is keyed by ``basename(db_path)``; the directory is ignored."""

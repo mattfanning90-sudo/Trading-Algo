@@ -88,7 +88,37 @@ def test_peek_keeps_last_good_copy_on_torn_read(tmp_path, monkeypatch):
     assert books.peek("equity", "a")["initial_capital"] == 7.0
 
 
-def test_read_errors_by_mode(tmp_path, monkeypatch, pg_backend):
-    _point(monkeypatch, pg_backend)
-    with pytest.raises(KeyError):
+def test_read_file_mode_errors(tmp_path, monkeypatch):
+    _point(monkeypatch, tmp_path)
+    with pytest.raises(OSError):
         books.read("equity", "missing")
+    (tmp_path / "paper_state_bad.json").write_text("{torn")
+    with pytest.raises(ValueError):
+        books.read("equity", "bad")
+
+
+def test_postgres_missing_book_ignores_stale_json(pg_backend, monkeypatch):
+    _point(monkeypatch, pg_backend)
+    (pg_backend / "paper_state_nope.json").write_text(json.dumps(_equity()))
+    assert books.exists("equity", "nope") is False
+    assert books.peek("equity", "nope") is None
+    with pytest.raises(KeyError):
+        books.read("equity", "nope")
+
+
+def test_pg_peek_caches_by_stamp(pg_backend, monkeypatch):
+    from trading_algo import pg_store
+    _point(monkeypatch, pg_backend)
+    storage.db_save(paper_trade._db_path(), "full", _equity(1.0))
+    calls = []
+    real = pg_store.book_load
+    monkeypatch.setattr(pg_store, "book_load", lambda *a: (calls.append(a), real(*a))[1])
+    books._pg_cache.clear()
+    assert books.peek("equity", "full")["initial_capital"] == 1.0
+    assert books.peek("equity", "full")["initial_capital"] == 1.0
+    assert len(calls) == 1                       # second peek: stamp only
+    storage.db_save(paper_trade._db_path(), "full", _equity(2.0))
+    assert books.peek("equity", "full")["initial_capital"] == 2.0
+    assert len(calls) == 2
+    pg_store.shared().execute("DELETE FROM books")
+    assert books.peek("equity", "full") is None
