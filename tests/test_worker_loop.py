@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
+import time
+from urllib.parse import unquote
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -33,15 +36,14 @@ class Clock:
         if self.on_sleep:
             self.on_sleep(len(self.sleeps), self)
         self.t += timedelta(seconds=seconds)
-        return loop._stop.is_set()
 
 
 @pytest.fixture
 def clock(monkeypatch):
-    def make(start, on_sleep=None):
+    def make(start, on_sleep=None, subset=True):
         c = Clock(start, on_sleep)
-        # hourly daytrader slots would interleave with the two jobs these tests are about
-        monkeypatch.setattr(loop, "SCHEDULE", {k: loop.SCHEDULE[k] for k in ("equity", "fx")})
+        if subset:   # hourly daytrader slots would interleave with the two jobs most tests are about
+            monkeypatch.setattr(loop, "SCHEDULE", {k: loop.SCHEDULE[k] for k in ("equity", "fx")})
         monkeypatch.setattr(loop, "_now", c.now)
         monkeypatch.setattr(loop, "_sleep", c.sleep)
         return c
@@ -205,7 +207,7 @@ def test_leader_connection_has_tcp_keepalives(pg_backend, clock, calls, sent, mo
     clock(SAT_NOON)
     loop.main(["--max-iter", "0"])
     assert urls and all("keepalives=1" in u and "keepalives_idle=30" in u and "keepalives_interval=10" in u
-                        and "keepalives_count=3" in u for u in urls)
+                        and "keepalives_count=3" in u and "tcp_keepalives_idle=30" in unquote(u) for u in urls)
 
 
 # --- the loop proper ------------------------------------------------------
@@ -260,7 +262,8 @@ def test_startup_catchup_runs_a_missed_job(pg_backend, clock, calls, sent):
     assert ("equity", datetime(2026, 11, 16, 21, 30, tzinfo=UTC)) in [(n, s) for n, s, _ in calls]
 
 
-def test_lost_leader_connection_exits_nonzero_without_running(pg_backend, clock, calls, sent, monkeypatch, capsys):
+def test_lost_leader_connection_is_found_within_a_minute_alerts_and_exits_nonzero(
+        pg_backend, clock, calls, sent, monkeypatch, capsys):
     from trading_algo import pg_store
     held = []
     real = pg_store.connect
@@ -271,9 +274,12 @@ def test_lost_leader_connection_exits_nonzero_without_running(pg_backend, clock,
             admin = real()
             admin.execute("SELECT pg_terminate_backend(%s)", (held[0].pgconn.backend_pid,))
             admin.close()
-    clock(MON_2100, kill_leader)
+    c = clock(MON_2100, kill_leader)
     assert loop.main(["--max-iter", "1"]) == 1
     assert calls == []
+    assert c.t < datetime(2026, 11, 16, 21, 30, tzinfo=UTC)   # found out BEFORE the slot, not at it
+    assert [e["event"] for e in sent] == ["worker_db_unreachable"]
+    assert sent[0]["level"] == "error" and "equity" in sent[0]["message"]
     assert ("lost the database connection that holds the scheduler lock — exiting so Railway "
             "restarts the worker") in capsys.readouterr().out
 
@@ -339,3 +345,210 @@ def test_manual_run_refuses_gitsync_in_trial(monkeypatch, capsys):
     monkeypatch.setattr(loop, "run_job", lambda *a, **k: pytest.fail("must not run"))
     assert loop.main(["run", "gitsync"]) == 1
     assert "trial" in capsys.readouterr().err
+
+
+# --- fix round 1 ----------------------------------------------------------
+
+def test_dead_lock_connection_at_the_batch_alerts_naming_the_due_jobs(pg_backend, clock, calls, sent, monkeypatch):
+    from trading_algo import pg_store
+    held, real = [], pg_store.connect
+    monkeypatch.setattr(pg_store, "connect", lambda url=None: held.append(real(url)) or held[-1])
+
+    def kill_last_chunk(n, c):
+        if n == 30:   # the very last minute before 21:30
+            admin = real()
+            admin.execute("SELECT pg_terminate_backend(%s)", (held[0].pgconn.backend_pid,))
+            admin.close()
+    clock(MON_2100, kill_last_chunk)
+    assert loop.main(["--max-iter", "1"]) == 1
+    assert calls == [] and [e["event"] for e in sent] == ["worker_db_unreachable"]
+    assert "equity" in sent[0]["message"] and "21:30" in sent[0]["message"]
+
+
+def test_startup_outage_alerts_once_after_5_minutes(pg_backend, clock, calls, sent, monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    from trading_algo import pg_store
+    real, fails = pg_store.connect, [0]
+
+    def flaky(url=None):
+        if fails[0] < 9:   # failures at t = 0,5,15,35,75,135,195,255,315 s
+            fails[0] += 1
+            raise psycopg.OperationalError("down")
+        return real(url)
+    monkeypatch.setattr(pg_store, "connect", flaky)
+    clock(SAT_NOON)
+    loop.main(["--max-iter", "0"])
+    assert [e["event"] for e in sent] == ["worker_db_unreachable"]   # exactly one for the whole outage
+    assert sent[0]["level"] == "error"
+
+
+def test_startup_outage_alerts_once_when_a_scheduled_slot_passes_first(pg_backend, clock, calls, sent, monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    from trading_algo import pg_store
+    real, fails = pg_store.connect, [0]
+
+    def flaky(url=None):
+        if fails[0] < 8:   # failures up to t = 255 s: under 5 minutes, but 21:30 passes at 120 s
+            fails[0] += 1
+            raise psycopg.OperationalError("down")
+        return real(url)
+    monkeypatch.setattr(pg_store, "connect", flaky)
+    clock(datetime(2026, 11, 16, 21, 28, tzinfo=UTC))
+    loop.main(["--max-iter", "0"])
+    assert [e["event"] for e in sent] == ["worker_db_unreachable"]
+    assert "equity" in sent[0]["message"]
+
+
+def test_short_startup_blip_sends_no_alert(pg_backend, clock, calls, sent, monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    from trading_algo import pg_store
+    real, fails = pg_store.connect, [0]
+
+    def flaky(url=None):
+        if fails[0] < 2:
+            fails[0] += 1
+            raise psycopg.OperationalError("down")
+        return real(url)
+    monkeypatch.setattr(pg_store, "connect", flaky)
+    clock(SAT_NOON)
+    loop.main(["--max-iter", "0"])
+    assert sent == []
+
+
+def test_signal_handler_only_sets_a_flag_even_if_stdout_is_mid_write(monkeypatch):
+    class Reentrant:
+        def write(self, s):
+            raise RuntimeError("reentrant call")
+        flush = write
+    monkeypatch.setattr(loop, "_signum", None)
+    monkeypatch.setattr(sys, "stdout", Reentrant())
+    loop._on_signal(signal.SIGTERM, None)   # must not raise, must not print
+    assert loop._signum == signal.SIGTERM
+
+
+def test_signal_is_logged_by_the_loop_not_the_handler(pg_backend, clock, calls, sent, capsys):
+    clock(MON_2100, lambda n, c: loop._on_signal(signal.SIGTERM, None) if n == 1 else None)
+    assert loop.main([]) == 0
+    assert "received SIGTERM" in capsys.readouterr().out
+
+
+def test_production_sleep_really_waits_and_wakes_on_a_signal(monkeypatch):
+    monkeypatch.setattr(loop, "_signum", None)
+    t = time.monotonic()
+    loop._sleep(0.2)
+    assert 0.19 <= time.monotonic() - t < 1.5
+    monkeypatch.setattr(loop, "_signum", signal.SIGTERM)
+    t = time.monotonic()
+    loop._sleep(30)
+    assert time.monotonic() - t < 1.5
+
+
+def test_a_slot_two_hours_late_is_skipped_with_one_warning(pg_backend, clock, monkeypatch, sent):
+    ran = []
+    c = clock(MON_2100 + timedelta(minutes=25), subset=False)   # 21:25
+
+    def fake(job, slot, **kw):
+        ran.append((job.name, slot))
+        if job.name == "equity":
+            c.t += timedelta(hours=3)   # equity overruns: now 00:30 Tue
+        return RunResult("ok", None, "")
+    monkeypatch.setattr(loop, "run_job", fake)
+    loop.main(["--max-iter", "4"])   # batches: 21:30, 22:07, 23:00, 00:07
+    assert ("daytrader", datetime(2026, 11, 16, 22, 7, tzinfo=UTC)) not in ran
+    skipped = [e for e in sent if e["event"] == "worker_job_skipped"]
+    assert len(skipped) == 1 and all(e["level"] == "warning" for e in skipped)
+    assert "22:07" in skipped[0]["message"] and "daytrader" in skipped[0]["message"]
+    assert ("fx", datetime(2026, 11, 16, 23, 0, tzinfo=UTC)) in ran      # 6 h window: still runs, late
+    assert ("daytrader", datetime(2026, 11, 17, 0, 7, tzinfo=UTC)) in ran  # 23 min late: runs, original slot
+
+
+def test_run_skips_beyond_the_window_and_runs_within_it(clock, calls, sent):
+    slot = datetime(2026, 11, 16, 22, 7, tzinfo=UTC)
+    clock(slot + timedelta(minutes=20), subset=False)
+    loop._run("daytrader", slot)
+    assert [(n, s) for n, s, _ in calls] == [("daytrader", slot)] and sent == []
+    clock(slot + timedelta(minutes=51), subset=False)
+    loop._run("daytrader", slot)
+    assert len(calls) == 1 and [e["event"] for e in sent] == ["worker_job_skipped"]
+
+
+def test_leader_connection_asks_the_server_for_keepalives_too(pg_backend):
+    from trading_algo import pg_store
+    c = pg_store.connect(loop._leader_url())
+    try:
+        assert c.execute("SHOW tcp_keepalives_idle").fetchone()[0] == "30"
+        assert c.execute("SHOW tcp_keepalives_interval").fetchone()[0] == "10"
+        assert c.execute("SHOW tcp_keepalives_count").fetchone()[0] == "3"
+        assert "t_" in c.execute("SHOW search_path").fetchone()[0]   # the URL's own options survive
+    finally:
+        c.close()
+
+
+def test_leader_url_merges_with_existing_options_and_dsn_form(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@h/db?options=-csearch_path%3Dx&sslmode=require")
+    u = unquote(loop._leader_url())
+    assert "-csearch_path=x -c tcp_keepalives_idle=30" in u and "sslmode=require" in u
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u@h/db")
+    assert "tcp_keepalives_count=3" in unquote(loop._leader_url())
+
+
+def test_startup_catchups_run_in_slot_order():
+    last = {"equity": None, "fx": None}
+    got = loop.due_catchups(datetime(2026, 11, 16, 23, 5, tzinfo=UTC), last, ["equity", "fx"])
+    assert [n for n, _ in got] == ["equity", "fx"] and got[0][1] < got[1][1]
+    got = loop.due_catchups(datetime(2026, 11, 16, 23, 5, tzinfo=UTC), last, ["fx", "equity"])
+    assert [n for n, _ in got] == ["equity", "fx"]
+
+
+def test_a_dead_connection_before_a_catchup_exits_nonzero(pg_backend, clock, calls, sent, monkeypatch):
+    monkeypatch.setattr(loop, "_ping", lambda leader: False)
+    clock(MON_2300)
+    assert loop.main(["--max-iter", "0"]) == 1
+    assert calls == [] and [e["event"] for e in sent] == ["worker_db_unreachable"]
+
+
+def test_a_missing_database_url_exits_nonzero_with_a_plain_message(monkeypatch, clock, calls, sent, capsys):
+    pytest.importorskip("psycopg")   # the real loop needs it to even try
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    c = clock(SAT_NOON)
+    assert loop.main(["--max-iter", "0"]) == 1
+    assert c.sleeps == [] and "DATABASE_URL" in capsys.readouterr().out
+
+
+def test_a_non_connection_error_is_not_retried(pg_backend, clock, calls, sent, monkeypatch, capsys):
+    from trading_algo import pg_store
+
+    def bad(url=None):
+        raise PermissionError("no")
+    monkeypatch.setattr(pg_store, "connect", bad)
+    c = clock(SAT_NOON)
+    assert loop.main(["--max-iter", "0"]) == 1
+    assert c.sleeps == []
+
+
+def test_a_waiting_worker_leaves_running_rows_alone(pg_backend, clock, calls, sent):
+    from trading_algo import pg_store
+    first = pg_store.connect()
+    assert pg_store.try_leader(first)
+    pg_store.claim_run(pg_store.shared(), "equity", datetime(2026, 11, 16, 21, 30, tzinfo=UTC), False)
+    clock(MON_2300, lambda n, c: loop._on_signal(signal.SIGTERM, None))
+    try:
+        assert loop.main([]) == 0   # stopped while still waiting
+    finally:
+        first.close()
+    assert pg_store.shared().execute("SELECT status FROM job_runs").fetchone()[0] == "running"
+    assert sent == [] and calls == []
+
+
+def test_real_schedule_trial_mode_never_runs_gitsync(pg_backend, clock, calls, sent, monkeypatch):
+    monkeypatch.delenv("WORKER_MODE", raising=False)
+    clock(datetime(2026, 11, 16, 23, 30, tzinfo=UTC), subset=False)
+    loop.main(["--max-iter", "2"])
+    assert calls and "gitsync" not in [n for n, _, _ in calls]
+
+
+def test_real_schedule_live_mode_runs_gitsync(pg_backend, clock, calls, sent, monkeypatch):
+    monkeypatch.setenv("WORKER_MODE", "live")
+    clock(datetime(2026, 11, 16, 23, 30, tzinfo=UTC), subset=False)
+    loop.main(["--max-iter", "1"])
+    assert "gitsync" in [n for n, _, _ in calls]

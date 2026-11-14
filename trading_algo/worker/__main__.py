@@ -13,11 +13,12 @@ import argparse
 import os
 import signal
 import sys
-import threading
+import time
 import traceback
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
-from trading_algo import notifications, pg_store
+from trading_algo import notifications
 from trading_algo.worker.jobs import build_jobs
 from trading_algo.worker.runner import run_job
 from trading_algo.worker.schedule import CATCH_UP, SCHEDULE, matches, next_fire
@@ -25,11 +26,27 @@ from trading_algo.worker.schedule import CATCH_UP, SCHEDULE, matches, next_fire
 CHUNK_SECONDS = 60          # longest single sleep, so a signal is never ignored for long
 LEADER_POLL_SECONDS = 30
 BACKOFF_START, BACKOFF_CAP = 5, 60
-# libpq TCP keepalives, so a half-dead network drops the lock-holding session
-# promptly: https://www.postgresql.org/docs/16/libpq-connect.html#LIBPQ-KEEPALIVES
-_KEEPALIVES = "keepalives=1&keepalives_idle=30&keepalives_interval=10&keepalives_count=3"
+# TCP keepalives on BOTH ends of the lock connection. The lock lives on the
+# database server, which only frees it when it notices the worker is gone, so
+# the server-side settings matter most (their defaults wait ~2 h):
+# https://www.postgresql.org/docs/16/runtime-config-connection.html
+# Client side (libpq): https://www.postgresql.org/docs/16/libpq-connect.html#LIBPQ-KEEPALIVES
+_KEEPALIVES = {"keepalives": "1", "keepalives_idle": "30", "keepalives_interval": "10",
+               "keepalives_count": "3"}
+_SERVER_OPTIONS = "-c tcp_keepalives_idle=30 -c tcp_keepalives_interval=10 -c tcp_keepalives_count=3"
+OUTAGE_ALERT_AFTER = timedelta(minutes=5)
+# A job run later than this after its slot is skipped, not run late: the day
+# trader gets at most one run per hourly bar; the rest use their catch-up window.
+LATE_WINDOW: dict[str, timedelta | None] = {"daytrader": timedelta(minutes=50)}
 
-_stop = threading.Event()   # set by SIGTERM/SIGINT; checked between jobs
+# Set by SIGTERM/SIGINT. The handler does nothing else: printing or locking in a
+# handler can re-enter the runner's own stdout write and kill the job it is running.
+_signum: int | None = None
+_logged_signal = False
+
+
+class _Fatal(Exception):
+    """Startup cannot succeed by waiting (bad config, bad credentials)."""
 
 
 def _now() -> datetime:
@@ -37,7 +54,21 @@ def _now() -> datetime:
 
 
 def _sleep(seconds: float) -> None:
-    _stop.wait(seconds)     # returns at once when a signal sets the event
+    """Sleep in <= 1 s ticks so a signal is noticed within a second."""
+    end = time.monotonic() + seconds
+    while _signum is None and (left := end - time.monotonic()) > 0:
+        time.sleep(min(1.0, left))
+
+
+def _stopping() -> bool:
+    """True once a signal arrived; logs it (once) from here, a safe point."""
+    global _logged_signal
+    if _signum is None:
+        return False
+    if not _logged_signal:
+        _logged_signal = True
+        _log(f"received {signal.Signals(_signum).name} - exiting after the current job")
+    return True
 
 
 def _log(msg: str) -> None:
@@ -45,8 +76,8 @@ def _log(msg: str) -> None:
 
 
 def _on_signal(signum, frame) -> None:
-    _log(f"received {signal.Signals(signum).name}; stopping after the current job")
-    _stop.set()
+    global _signum
+    _signum = signum
 
 
 def mode() -> str:
@@ -89,7 +120,8 @@ def due_catchups(now: datetime, last: dict[str, datetime | None],
         seen = last.get(job)
         if slot is not None and (seen is None or seen < slot):
             out.append((job, slot))
-    return out
+    order = list(SCHEDULE)
+    return sorted(out, key=lambda js: (js[1], order.index(js[0])))
 
 
 def mark_abandoned(conn) -> list[tuple[str, datetime]]:
@@ -109,27 +141,58 @@ def next_due(now: datetime, jobs: list[str]) -> tuple[datetime, list[str]]:
 
 
 def _leader_url() -> str:
+    """DATABASE_URL plus keepalives, merged with any ``options`` it already carries."""
     url = os.environ["DATABASE_URL"]
-    if "://" in url:
-        return url + ("&" if "?" in url else "?") + _KEEPALIVES
-    return url + " " + _KEEPALIVES.replace("&", " ")
+    if "://" not in url:   # key=value DSN
+        extra = " ".join(f"{k}={v}" for k, v in _KEEPALIVES.items())
+        return f"{url} {extra} options='{_SERVER_OPTIONS}'" if "options" not in url else f"{url} {extra}"
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    options = " ".join(v for k, v in query if k == "options")
+    query = [(k, v) for k, v in query if k != "options"] + list(_KEEPALIVES.items())
+    query.append(("options", f"{options} {_SERVER_OPTIONS}".strip()))
+    return urlunsplit(parts._replace(query=urlencode(query, quote_via=quote)))
+
+
+def _outage_alert(down_since: datetime, now: datetime) -> None:
+    due, names = next_due(down_since, active_jobs())
+    notifications.notify(
+        "worker_db_unreachable",
+        f"The database has been unreachable since {down_since:%H:%M} UTC, so the worker cannot run "
+        f"or record jobs ({', '.join(names)} next due {due:%H:%M} UTC). It keeps retrying.",
+        level="error", since=down_since.isoformat())
 
 
 def _acquire_leadership():
     """Connect, migrate and win the leader lock, retrying; None if stopped first.
 
-    The returned connection IS the lock: keep it open for the process lifetime."""
+    The returned connection IS the lock: keep it open for the process lifetime.
+    Only "database unreachable" is retried; anything else raises ``_Fatal``."""
+    from trading_algo import pg_store
     conn, delay = None, BACKOFF_START
-    while not _stop.is_set():
+    down_since: datetime | None = None
+    alerted = False
+    while not _stopping():
         try:
             if conn is None:
                 conn = pg_store.connect(_leader_url())
                 pg_store.migrate(conn)
+            down_since, alerted, delay = None, False, BACKOFF_START
             if pg_store.try_leader(conn):
                 return conn
             _log("waiting for the previous worker to stop")
             _sleep(LEADER_POLL_SECONDS)
         except Exception as exc:
+            if isinstance(exc, KeyError) and exc.args == ("DATABASE_URL",):
+                raise _Fatal("DATABASE_URL is not set") from exc
+            if not pg_store.is_unreachable(exc):
+                raise _Fatal(f"cannot start: {exc!r}") from exc
+            now = _now()
+            down_since = down_since or now
+            if not alerted and (now - down_since >= OUTAGE_ALERT_AFTER
+                                or next_due(down_since, active_jobs())[0] <= now):
+                alerted = True
+                _outage_alert(down_since, now)
             _log(f"database not ready ({exc!r}); retrying in {delay} s")
             if conn is not None:
                 try:
@@ -145,6 +208,7 @@ def _acquire_leadership():
 
 
 def _announce_abandoned() -> None:
+    from trading_algo import pg_store
     for job, slot in mark_abandoned(pg_store.shared()):
         when = f"{slot.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
         notifications.notify(
@@ -154,8 +218,21 @@ def _announce_abandoned() -> None:
             level="error", job=job, slot=slot.isoformat())
 
 
+def _hm(delta: timedelta) -> str:
+    mins = int(delta.total_seconds() // 60)
+    return f"{mins // 60} h {mins % 60} min" if mins >= 60 else f"{mins} min"
+
+
 def _run(name: str, slot: datetime) -> None:
-    """Run one job; whatever it does, the loop survives."""
+    """Run one job unless its slot is too stale; whatever it does, the loop survives."""
+    window = LATE_WINDOW[name] if name in LATE_WINDOW else CATCH_UP.get(name)
+    late = _now() - slot
+    if window is not None and late > window:
+        msg = (f"The {name} job due {slot:%H:%M} UTC on {slot:%Y-%m-%d} was skipped: the worker only "
+               f"got to it {_hm(late)} late (limit {_hm(window)}), and a stale run is worse than none.")
+        _log(msg)
+        notifications.notify("worker_job_skipped", msg, level="warning", job=name, slot=slot.isoformat())
+        return
     try:
         res = run_job(build_jobs()[name], slot)   # conn=None: the runner owns its connection
         _log(f"{name} {slot:%Y-%m-%d %H:%M} UTC: " + ("already claimed, skipped" if res is None else res.status))
@@ -163,26 +240,46 @@ def _run(name: str, slot: datetime) -> None:
         _log(f"{name} {slot:%Y-%m-%d %H:%M} UTC raised; the loop continues:\n{traceback.format_exc()}")
 
 
-def _sleep_until(target: datetime) -> None:
-    while not _stop.is_set():
-        remaining = (target - _now()).total_seconds()
-        if remaining <= 0:
-            return
-        _sleep(min(CHUNK_SECONDS, remaining))
-
-
-def _leader_alive(conn) -> bool:
+def _ping(conn) -> bool:
     try:
         conn.execute("SELECT 1")
         return True
     except Exception:
-        _log("lost the database connection that holds the scheduler lock — "
-             "exiting so Railway restarts the worker")
         return False
 
 
+def _lost(names: list[str], when: datetime) -> bool:
+    """Say plainly that the lock connection is gone; always returns False (not alive)."""
+    _log("lost the database connection that holds the scheduler lock — "
+         "exiting so Railway restarts the worker")
+    notifications.notify(
+        "worker_db_unreachable",
+        f"The worker lost its database connection, so it is restarting. The {', '.join(names)} job"
+        f"{'s' if len(names) > 1 else ''} due {when:%H:%M} UTC on {when:%Y-%m-%d} may run late or be skipped.",
+        level="error", jobs=names, slot=when.isoformat())
+    return False
+
+
+def _sleep_until(target: datetime, leader, names: list[str]) -> bool:
+    """Sleep to ``target`` in <= 60 s chunks, pinging the lock connection after each,
+    so a dead connection forces the restart BEFORE the slot. False if it died."""
+    while not _stopping():
+        remaining = (target - _now()).total_seconds()
+        if remaining <= 0:
+            return True
+        _sleep(min(CHUNK_SECONDS, remaining))
+        if _signum is None and not _ping(leader):
+            return _lost(names, target)
+    return True
+
+
 def _loop(max_iter: int | None) -> int:
-    leader = _acquire_leadership()
+    from trading_algo import pg_store
+    try:
+        leader = _acquire_leadership()
+    except _Fatal as exc:
+        _log(f"{exc}; exiting")
+        return 1
     if leader is None:
         return 0
     try:
@@ -195,20 +292,25 @@ def _loop(max_iter: int | None) -> int:
             _log(f"could not read the run history at startup ({exc!r}); exiting so Railway restarts the worker")
             return 1
         for name, slot in catchups:
-            if _stop.is_set():
+            if _stopping():
                 return 0
+            if not _ping(leader):
+                _lost([name], slot)
+                return 1
             _log(f"catching up {name} for {slot:%Y-%m-%d %H:%M} UTC")
             _run(name, slot)
         cursor, done = started, 0   # a slot that passes during a long job is still run, late
-        while not _stop.is_set() and (max_iter is None or done < max_iter):
+        while not _stopping() and (max_iter is None or done < max_iter):
             when, names = next_due(cursor, jobs)
-            _sleep_until(when)
-            if _stop.is_set():
+            if not _sleep_until(when, leader, names):
+                return 1
+            if _stopping():
                 break
-            if not _leader_alive(leader):
+            if not _ping(leader):
+                _lost(names, when)
                 return 1
             for name in names:
-                if _stop.is_set():
+                if _stopping():
                     break
                 _run(name, when)
             cursor, done = when, done + 1
@@ -241,7 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "run":
         return _manual(args.job)
-    _stop.clear()
+    global _signum, _logged_signal
+    _signum, _logged_signal = None, False
     previous = {s: signal.signal(s, _on_signal) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
         return _loop(args.max_iter)
