@@ -1,6 +1,6 @@
 # Railway hosting — piece 1: the foundation
 
-**Status:** v4: approved v2, plus public visitor pages and Matt's viewing-only login (2026-11-14), awaiting his OK on the change
+**Status:** approved v4 (Matt, 2026-11-14): public visitor pages plus Matt's viewing-only login
 **Date:** 2026-11-14
 **Owner:** Matt Fanning
 **Branch:** `feat/railway-hosting` (worktree `~/Trading-Algo-railway`)
