@@ -71,14 +71,17 @@ def _cache_path(account: str) -> str:
     return os.path.join(fx_book.STATE_DIR, f"fx_backtest_{account}.json")
 
 
-def _write_cache(path: str, payload: dict, *, plain_file: bool) -> None:
-    """The default state path goes through the storage switch; `--out` stays a
-    plain file write. Compact JSON either way (the cache's existing format)."""
-    if plain_file:
-        with open(path, "w") as f:
+def _write_cache(account: str, payload: dict, out: str | None) -> str:
+    """`--out` (given) is a plain file at that path; otherwise the default state
+    path goes through the storage switch. Compact JSON either way (the cache's
+    existing format). Returns the path written."""
+    if out:
+        with open(out, "w") as f:
             json.dump(payload, f)
-    else:
-        storage.write_doc(path, payload, indent=None)
+        return out
+    path = _cache_path(account)
+    storage.write_doc(path, payload, indent=None)
+    return path
 
 
 def _payload(res: dict, account: str, profile_name: str, bar: str, source: str,
@@ -214,11 +217,9 @@ def main(argv: list[str] | None = None) -> None:
         _print_result(name, res)
         # --compare runs every profile, but only the book's own one is cached.
         if (args.account or args.out) and name == prof:
-            path = args.out or _cache_path(args.account)
-            _write_cache(path, _payload(res, args.account or "", name, bar,
-                                        source, sorted(panel), capital,
-                                        args.synthetic),
-                         plain_file=bool(args.out))
+            path = _write_cache(args.account, _payload(
+                res, args.account or "", name, bar, source, sorted(panel),
+                capital, args.synthetic), args.out)
             print(f"  dashboard cache → {path}")
 
 
