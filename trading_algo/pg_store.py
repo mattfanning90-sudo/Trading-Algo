@@ -72,7 +72,7 @@ def book_save(conn: psycopg.Connection, store: str, account: str, payload: str) 
 
 
 def book_accounts(conn: psycopg.Connection, store: str) -> list[str]:
-    rows = conn.execute("SELECT account FROM books WHERE store = %s ORDER BY account",
+    rows = conn.execute('SELECT account FROM books WHERE store = %s ORDER BY account COLLATE "C"',
                         (store,)).fetchall()
     return [r[0] for r in rows]
 
@@ -98,7 +98,7 @@ def doc_put(conn: psycopg.Connection, key: str, payload: str, owner: str) -> Non
 
 def doc_keys(conn: psycopg.Connection, prefix: str = "") -> list[str]:
     """Sorted keys starting with ``prefix`` (matched literally, not as a LIKE pattern)."""
-    rows = conn.execute("SELECT key FROM docs WHERE starts_with(key, %s) ORDER BY key",
+    rows = conn.execute('SELECT key FROM docs WHERE starts_with(key, %s) ORDER BY key COLLATE "C"',
                         (prefix,)).fetchall()
     return [r[0] for r in rows]
 

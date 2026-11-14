@@ -110,3 +110,12 @@ def pg_backend(monkeypatch, pg_url, tmp_path):
         yield tmp_path
     finally:
         pg_store.reset_shared()
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def backend(request, monkeypatch, tmp_path):
+    """A state dir (str) on each storage backend; postgres skips without TEST_DATABASE_URL."""
+    if request.param == "postgres":
+        return str(request.getfixturevalue("pg_backend"))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    return str(tmp_path)
