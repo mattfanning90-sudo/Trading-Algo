@@ -55,6 +55,7 @@ import os
 import time
 from typing import Sequence
 
+from .. import storage
 from . import bar_permute, evolve, validation
 
 STATE_DIR = None      # test hook; None -> defer to fx_book.STATE_DIR at call time
@@ -80,9 +81,9 @@ def report_path(account: str) -> str:
 
 def write_report(account: str, result: dict) -> str:
     path = report_path(account)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as fh:
-        json.dump(result, fh, indent=2, sort_keys=True)
+    if not storage.using_postgres():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    storage.write_doc(path, result, indent=2, sort_keys=True)
     return path
 
 
@@ -90,8 +91,7 @@ def load_report(account: str) -> dict | None:
     """The report if one exists, else None. Never raises — a missing report is
     the normal state, and must not break promotion."""
     try:
-        with open(report_path(account)) as fh:
-            return json.load(fh)
+        return storage.read_doc(report_path(account))
     except (FileNotFoundError, NotADirectoryError, json.JSONDecodeError):
         return None
 

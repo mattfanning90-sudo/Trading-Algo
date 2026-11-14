@@ -22,7 +22,7 @@ import os
 from datetime import datetime, timezone
 
 from .. import config as cfg
-from .. import manifest, paper_trade
+from .. import manifest, paper_trade, storage
 from ..metrics import metric as _metric
 
 EQUITY_CACHE = "backtest_equity.json"
@@ -33,6 +33,18 @@ def _cache_path() -> str:
     return os.path.join(paper_trade.STATE_DIR, EQUITY_CACHE)
 
 
+def _write_cache(out: dict, out_path: str | None) -> str:
+    """Default cache path goes through the storage switch (git-owned: refused on
+    Postgres); an explicit `--out` stays a plain file write."""
+    if out_path:
+        with open(out_path, "w") as f:
+            json.dump(out, f)
+        return out_path
+    path = _cache_path()
+    storage.write_doc(path, out, indent=None)
+    return path
+
+
 def load_backtest(kind: str = "equity", account: str = "") -> dict:
     """The cached result for the BACKTEST tab, or {'available': False}."""
     if kind == "fx":
@@ -41,8 +53,9 @@ def load_backtest(kind: str = "equity", account: str = "") -> dict:
     else:
         path = _cache_path()
     try:
-        with open(path) as f:
-            data = json.load(f)
+        data = storage.read_doc(path)
+        if data is None:
+            return {"available": False, "kind": kind}
         data["available"] = True
         return data
     except (OSError, ValueError):
@@ -158,10 +171,7 @@ def export_equity(synthetic: bool = False, point_in_time: bool = False,
         out["sweep"] = _run_sweep(synthetic)
         out["overfitting"] = _overfitting_gates(synthetic, point_in_time)
 
-    path = out_path or _cache_path()
-    with open(path, "w") as f:
-        json.dump(out, f)
-    return path
+    return _write_cache(out, out_path)
 
 
 def sweep_verdict(values: list[list[float]], top_ns: list, lookbacks: list) -> dict:
