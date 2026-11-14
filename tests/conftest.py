@@ -71,3 +71,42 @@ def paper_cycle(monkeypatch):
         return pt.load_state(account)
 
     return cycle
+
+
+@pytest.fixture
+def pg_url():
+    """A private Postgres schema for one test; skips when TEST_DATABASE_URL is unset.
+
+    psycopg / pg_store are imported here, not at module top, so the offline
+    suite collects and runs without psycopg installed.
+    """
+    import os
+    import uuid
+
+    base = os.environ.get("TEST_DATABASE_URL")
+    if not base:
+        pytest.skip("TEST_DATABASE_URL not set")
+    psycopg = pytest.importorskip("psycopg")
+    schema = f"t_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {schema}")
+    sep = "&" if "?" in base else "?"
+    try:
+        yield f"{base}{sep}options=-csearch_path%3D{schema}"
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+@pytest.fixture
+def pg_backend(monkeypatch, pg_url, tmp_path):
+    """Point the Postgres backend at the test schema, migrated; yields tmp_path."""
+    from trading_algo import pg_store
+
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    pg_store.reset_shared()
+    pg_store.migrate(pg_store.shared())
+    try:
+        yield tmp_path
+    finally:
+        pg_store.reset_shared()

@@ -1,0 +1,126 @@
+"""pg_store against a real Postgres (skipped unless TEST_DATABASE_URL is set)."""
+import json
+import threading
+import time
+
+import pytest
+
+psycopg = pytest.importorskip("psycopg")
+
+from trading_algo import pg_store  # noqa: E402
+
+
+def test_book_text_round_trips_byte_for_byte(pg_backend):
+    conn = pg_store.shared()
+    payload = json.dumps({"z": 1, "a": {"y": 2, "b": 3}}, indent=2)
+    pg_store.book_save(conn, "paper_books.db", "full", payload)
+    got = pg_store.book_load(conn, "paper_books.db", "full")
+    assert list(got) == ["z", "a"] and list(got["a"]) == ["y", "b"]
+    # The stored text itself is untouched (json, not jsonb).
+    raw = conn.execute("SELECT state::text FROM books").fetchone()[0]
+    assert raw == payload
+
+
+def test_book_save_overwrites(pg_backend):
+    conn = pg_store.shared()
+    pg_store.book_save(conn, "s", "a", '{"v": 1}')
+    pg_store.book_save(conn, "s", "a", '{"v": 2}')
+    assert pg_store.book_load(conn, "s", "a") == {"v": 2}
+    assert pg_store.book_load(conn, "s", "missing") is None
+
+
+def test_stores_are_separate_namespaces(pg_backend):
+    conn = pg_store.shared()
+    pg_store.book_save(conn, "paper_books.db", "full", "{}")
+    assert pg_store.book_accounts(conn, "fx_books.db") == []
+    assert pg_store.book_has(conn, "paper_books.db", "full")
+    assert not pg_store.book_has(conn, "fx_books.db", "full")
+
+
+def test_book_accounts_sorted(pg_backend):
+    conn = pg_store.shared()
+    for acct in ("zeta", "alpha", "mid"):
+        pg_store.book_save(conn, "s", acct, "{}")
+    assert pg_store.book_accounts(conn, "s") == ["alpha", "mid", "zeta"]
+
+
+def test_doc_round_trip_and_keys(pg_backend):
+    conn = pg_store.shared()
+    pg_store.doc_put(conn, "a/one.json", '{"k": 1}', owner="worker")
+    pg_store.doc_put(conn, "a/two.json", '{"k": 2}', owner="git")
+    pg_store.doc_put(conn, "b/x_y.json", "{}", owner="git")
+    assert pg_store.doc_get(conn, "a/one.json") == {"k": 1}
+    assert pg_store.doc_get(conn, "nope") is None
+    assert pg_store.doc_keys(conn) == ["a/one.json", "a/two.json", "b/x_y.json"]
+    assert pg_store.doc_keys(conn, "a/") == ["a/one.json", "a/two.json"]
+    assert pg_store.doc_keys(conn, "b/x_") == ["b/x_y.json"]  # '_' is literal, not a wildcard
+    pg_store.doc_put(conn, "a/one.json", '{"k": 9}', owner="git")  # upsert
+    assert pg_store.doc_get(conn, "a/one.json") == {"k": 9}
+
+
+def test_doc_owner_is_checked(pg_backend):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        pg_store.doc_put(pg_store.shared(), "x.json", "{}", owner="laptop")
+
+
+def test_job_slot_can_only_be_claimed_once(pg_backend):
+    conn = pg_store.shared()
+    conn.execute("INSERT INTO job_runs (job, slot) VALUES ('fx', '2026-11-16T23:00Z')")
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute("INSERT INTO job_runs (job, slot) VALUES ('fx', '2026-11-16T23:00Z')")
+
+
+def test_migrate_is_idempotent(pg_backend):
+    pg_store.migrate(pg_store.shared())  # second call must not raise
+
+
+def test_shared_is_recreated_after_close(pg_backend):
+    first = pg_store.shared()
+    assert pg_store.shared() is first
+    first.close()
+    second = pg_store.shared()
+    assert second is not first and not second.closed
+
+
+def test_advisory_lock_blocks_a_second_holder(pg_backend):
+    held = threading.Event()
+    times: dict[str, float] = {}
+
+    def holder():
+        with pg_store.advisory_lock("book:full"):
+            held.set()
+            time.sleep(0.5)
+            times["released"] = time.monotonic()
+
+    def waiter():
+        held.wait(timeout=10)
+        with pg_store.advisory_lock("book:full"):
+            times["acquired"] = time.monotonic()
+
+    a, b = threading.Thread(target=holder), threading.Thread(target=waiter)
+    a.start()
+    b.start()
+    a.join(timeout=15)
+    b.join(timeout=15)
+    assert not a.is_alive() and not b.is_alive()
+    assert times["acquired"] >= times["released"]
+
+
+def test_advisory_lock_released_on_exception(pg_backend):
+    with pytest.raises(RuntimeError):
+        with pg_store.advisory_lock("book:x"):
+            raise RuntimeError("boom")
+    with pg_store.advisory_lock("book:x"):  # would hang if the lock leaked
+        pass
+
+
+def test_only_one_leader(pg_backend):
+    a, b = pg_store.connect(), pg_store.connect()
+    try:
+        assert pg_store.try_leader(a) is True
+        assert pg_store.try_leader(b) is False
+        a.close()
+        assert pg_store.try_leader(b) is True
+    finally:
+        a.close()
+        b.close()

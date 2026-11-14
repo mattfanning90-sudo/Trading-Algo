@@ -1,0 +1,120 @@
+"""Postgres store for paper-trading books, shared docs and job runs.
+
+The ONLY module that imports psycopg. ``storage.py`` switches to it when
+``DATABASE_URL`` is set; without it nothing here is imported, so the offline
+suite and the SQLite path never need psycopg installed.
+
+Books and docs are stored as ``json`` (not ``jsonb``) so Postgres keeps the
+caller's text and key order verbatim (PostgreSQL 16 docs, section 8.14). The
+caller serialises; this module never re-encodes a payload.
+"""
+from __future__ import annotations
+
+import contextlib
+import os
+from collections.abc import Iterator
+
+import psycopg
+
+_DDL = """
+CREATE TABLE IF NOT EXISTS books (store text NOT NULL, account text NOT NULL, state json NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (store, account));
+CREATE TABLE IF NOT EXISTS docs (key text PRIMARY KEY, owner text NOT NULL CHECK (owner IN ('worker','git')),
+  body json NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS job_runs (id bigserial PRIMARY KEY, job text NOT NULL, slot timestamptz NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+  status text NOT NULL DEFAULT 'running' CHECK (status IN ('running','ok','failed','abandoned')),
+  verdict text CHECK (verdict IN ('pass','error','unknown')), log text NOT NULL DEFAULT '', manual boolean NOT NULL DEFAULT false,
+  UNIQUE (job, slot));
+"""
+
+_shared: psycopg.Connection | None = None
+
+
+def connect(url: str | None = None) -> psycopg.Connection:
+    """Open a new autocommit connection; ``url`` defaults to ``$DATABASE_URL``."""
+    return psycopg.connect(url or os.environ["DATABASE_URL"], autocommit=True)
+
+
+def shared() -> psycopg.Connection:
+    """Per-process connection, recreated if it was closed or has broken."""
+    global _shared
+    if _shared is None or _shared.closed or _shared.broken:
+        _shared = connect()
+    return _shared
+
+
+def reset_shared() -> None:
+    """Close the shared connection (tests call this between backends)."""
+    global _shared
+    if _shared is not None and not _shared.closed:
+        _shared.close()
+    _shared = None
+
+
+def migrate(conn: psycopg.Connection) -> None:
+    """Create the tables if missing. Idempotent; never called by the web service."""
+    conn.execute(_DDL)
+
+
+def book_load(conn: psycopg.Connection, store: str, account: str) -> dict | None:
+    row = conn.execute("SELECT state FROM books WHERE store = %s AND account = %s",
+                       (store, account)).fetchone()
+    return row[0] if row else None
+
+
+def book_save(conn: psycopg.Connection, store: str, account: str, payload: str) -> None:
+    """Upsert a book. ``payload`` is JSON text, stored as-is via a ``::json`` cast."""
+    conn.execute(
+        "INSERT INTO books (store, account, state) VALUES (%s, %s, %s::json) "
+        "ON CONFLICT (store, account) DO UPDATE SET state = excluded.state, updated_at = now()",
+        (store, account, payload))
+
+
+def book_accounts(conn: psycopg.Connection, store: str) -> list[str]:
+    rows = conn.execute("SELECT account FROM books WHERE store = %s ORDER BY account",
+                        (store,)).fetchall()
+    return [r[0] for r in rows]
+
+
+def book_has(conn: psycopg.Connection, store: str, account: str) -> bool:
+    return conn.execute("SELECT 1 FROM books WHERE store = %s AND account = %s",
+                        (store, account)).fetchone() is not None
+
+
+def doc_get(conn: psycopg.Connection, key: str) -> dict | None:
+    row = conn.execute("SELECT body FROM docs WHERE key = %s", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def doc_put(conn: psycopg.Connection, key: str, payload: str, owner: str) -> None:
+    """Upsert a doc. ``owner`` ('worker' or 'git') is enforced by a CHECK constraint."""
+    conn.execute(
+        "INSERT INTO docs (key, owner, body) VALUES (%s, %s, %s::json) "
+        "ON CONFLICT (key) DO UPDATE SET owner = excluded.owner, body = excluded.body, "
+        "updated_at = now()",
+        (key, owner, payload))
+
+
+def doc_keys(conn: psycopg.Connection, prefix: str = "") -> list[str]:
+    """Sorted keys starting with ``prefix`` (matched literally, not as a LIKE pattern)."""
+    rows = conn.execute("SELECT key FROM docs WHERE starts_with(key, %s) ORDER BY key",
+                        (prefix,)).fetchall()
+    return [r[0] for r in rows]
+
+
+@contextlib.contextmanager
+def advisory_lock(name: str) -> Iterator[None]:
+    """Hold a session-level advisory lock on ``name`` on its own connection."""
+    conn = connect()
+    try:
+        conn.execute("SELECT pg_advisory_lock(hashtext(%s))", (name,))
+        yield
+    finally:
+        conn.close()   # closing the session releases the lock, even after an error
+
+
+def try_leader(conn: psycopg.Connection) -> bool:
+    """Non-blocking: True if this session now holds the worker-leader lock."""
+    return bool(conn.execute("SELECT pg_try_advisory_lock(hashtext('worker:leader'))")
+                .fetchone()[0])
