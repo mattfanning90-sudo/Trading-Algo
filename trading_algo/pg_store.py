@@ -36,7 +36,9 @@ _shared_lock = threading.Lock()   # the site is multi-threaded: one first connec
 
 def connect(url: str | None = None) -> psycopg.Connection:
     """Open a new autocommit connection; ``url`` defaults to ``$DATABASE_URL``."""
-    return psycopg.connect(url or os.environ["DATABASE_URL"], autocommit=True)
+    # connect_timeout (libpq, seconds): never hang a request on an unreachable host.
+    return psycopg.connect(url or os.environ["DATABASE_URL"], autocommit=True,
+                           connect_timeout=10)
 
 
 def shared() -> psycopg.Connection:
@@ -48,10 +50,19 @@ def shared() -> psycopg.Connection:
         return _shared
 
 
-def reset_shared() -> None:
-    """Close the shared connection (tests call this between backends)."""
+def peek_shared() -> psycopg.Connection | None:
+    """The current shared connection, or None; never creates one."""
+    return _shared
+
+
+def reset_shared(conn: psycopg.Connection | None = None) -> None:
+    """Close the shared connection (tests call this between backends). Given
+    ``conn`` (the one a caller saw fail), reset only if it is still the current
+    one, so a thread that already reconnected is not knocked off again."""
     global _shared
     with _shared_lock:
+        if conn is not None and conn is not _shared:
+            return
         if _shared is not None and not _shared.closed:
             _shared.close()
         _shared = None

@@ -10,6 +10,11 @@ Routes
     /api/account/<KEY>      one book — equity or FX, by display key
     /api/backtest/<KEY>     cached backtest results for that book's kind
     /api/swarm/<KEY>        FX books: bred population, gate verdict, roster
+    /healthz                liveness: 200 "ok", touches no database or market data
+
+Read-only: every method except GET/HEAD is 405. No request input is ever echoed
+in a response body, and a last-resort net withholds any dynamic response that
+contains the value of a secret-looking environment variable.
 """
 from __future__ import annotations
 
@@ -56,15 +61,17 @@ def warn_if_public_bind(host: str) -> str | None:
            f"intended for localhost (127.0.0.1) only.")
     print(msg, file=sys.stderr)
     return msg
+
+
 # Env-var names whose values must never appear in a response body.
 _SECRET_NAME = re.compile(r"SECRET|TOKEN|PASSWORD|DATABASE_URL|API_KEY|WEBHOOK")
-_MIN_SECRET_LEN = 8
+_MIN_SECRET_LEN = 12
 _READ_ONLY = ("GET", "HEAD")      # the one place that says which methods are served
 
 
 def _leaked_secret(body: bytes) -> str | None:
     """Name of the first secret-looking env var whose value occurs in `body`
-    (values under 8 chars are ignored). Last-resort net: real responses never
+    (values under 12 chars are ignored). Last-resort net: real responses never
     contain one. Returns the NAME only, never the value."""
     for name, value in os.environ.items():
         if (len(value) >= _MIN_SECRET_LEN and _SECRET_NAME.search(name)
@@ -83,9 +90,20 @@ def _db_unreachable(exc: BaseException) -> bool:
     return pg_store.is_unreachable(exc)
 
 
-def _reset_db() -> None:
+def _peek_db():
+    """The shared connection a request starts with (None in file mode)."""
+    from .. import storage
+    if not storage.using_postgres():
+        return None
     from .. import pg_store
-    pg_store.reset_shared()
+    return pg_store.peek_shared()
+
+
+def _reset_db(seen) -> None:
+    """Reset the shared connection, unless another thread already replaced the
+    one this request saw fail."""
+    from .. import pg_store
+    pg_store.reset_shared(seen)
 
 
 _CTYPES = {".html": "text/html", ".css": "text/css",
@@ -106,8 +124,11 @@ def make_handler(account: str, synthetic: bool):
     regime_hints: dict[str, str] = {}      # account -> chip, shared across requests
 
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
-            leaked = _leaked_secret(body)
+        def _send(self, code: int, body: bytes, ctype: str,
+                  dynamic: bool = True) -> None:
+            # Static files are git-tracked and cannot hold a runtime secret, so
+            # the net covers dynamic responses only.
+            leaked = _leaked_secret(body) if dynamic else None
             if leaked:
                 print(f"[dashboard] response withheld: it contained the value "
                       f"of ${leaked}", file=sys.stderr)
@@ -127,13 +148,14 @@ def make_handler(account: str, synthetic: bool):
         def _api(self, path: str) -> None:
             """Serve an API path. A dropped database connection resets the shared
             connection and retries once; a second failure is a clean 503."""
+            seen = _peek_db()
             try:
                 try:
                     self._api_once(path)
                 except Exception as exc:
                     if not _db_unreachable(exc):
                         raise
-                    _reset_db()
+                    _reset_db(seen)
                     self._api_once(path)
             except Exception as exc:
                 if not _db_unreachable(exc):
@@ -144,7 +166,6 @@ def make_handler(account: str, synthetic: bool):
                                           "try again shortly"})
 
         def _api_once(self, path: str) -> None:
-            requested = account            # which book this request is about
             try:
                 if path == "/api/state":
                     self._json(200, self._equity(account))
@@ -153,12 +174,11 @@ def make_handler(account: str, synthetic: bool):
                 elif path == "/api/overview":
                     self._json(200, overview.build_overview(regime_hints))
                 elif path.startswith("/api/account/"):
-                    key = requested = path[len("/api/account/"):]
+                    key = path[len("/api/account/"):]
                     entry = registry.resolve(key)
                     if entry is None:
-                        self._json(404, {"error": f"no account '{key}'"})
+                        self._json(404, {"error": "no such account"})
                         return
-                    requested = entry["account"]
                     if entry["kind"] == "fx":
                         self._json(200, fx_api.build_fx_snapshot(entry["account"]))
                     else:
@@ -167,7 +187,7 @@ def make_handler(account: str, synthetic: bool):
                     key = path[len("/api/backtest/"):]
                     entry = registry.resolve(key)
                     if entry is None:
-                        self._json(404, {"error": f"no account '{key}'"})
+                        self._json(404, {"error": "no such account"})
                     else:
                         self._json(200, backtest_store.load_backtest(
                             entry["kind"], entry["account"]))
@@ -175,15 +195,14 @@ def make_handler(account: str, synthetic: bool):
                     key = path[len("/api/swarm/"):]
                     entry = registry.resolve(key)
                     if entry is None:
-                        self._json(404, {"error": f"no account '{key}'"})
+                        self._json(404, {"error": "no such account"})
                     else:
                         self._json(200, swarm.build_swarm(
                             entry["kind"], entry["account"]))
                 else:
                     self._json(404, {"error": "unknown endpoint"})
             except FileNotFoundError:
-                self._json(404, {"error": f"no account '{requested}'. "
-                                          f"Run paper_trade --init first."})
+                self._json(404, {"error": "no such account"})
             except Exception as exc:  # surface, don't crash the server
                 if _db_unreachable(exc):
                     raise                  # _api retries once, then answers 503
@@ -221,14 +240,15 @@ def make_handler(account: str, synthetic: bool):
             rel = "index.html" if path in ("/", "") else path.lstrip("/")
             full = os.path.normpath(os.path.join(STATIC_DIR, rel))
             if not full.startswith(STATIC_DIR) or not os.path.isfile(full):
-                self._send(404, b"not found", "text/plain; charset=utf-8")
+                self._send(404, b"not found", "text/plain; charset=utf-8",
+                           dynamic=False)
                 return
             ext = os.path.splitext(full)[1]
             ctype = _CTYPES.get(ext, "application/octet-stream")
             if ext in (".html", ".css", ".js", ".json", ".svg"):
                 ctype += "; charset=utf-8"
             with open(full, "rb") as f:
-                self._send(200, f.read(), ctype)
+                self._send(200, f.read(), ctype, dynamic=False)
 
         do_HEAD = do_GET  # noqa: N815
 
@@ -243,6 +263,14 @@ def make_handler(account: str, synthetic: bool):
             self.wfile.write(body)
 
         do_POST = do_PUT = do_DELETE = do_PATCH = _method_not_allowed  # noqa: N815
+        do_OPTIONS = do_TRACE = do_CONNECT = _method_not_allowed  # noqa: N815
+
+        def send_error(self, code, message=None, explain=None) -> None:
+            """Unknown methods reach here as 501; the site's answer is 405."""
+            if code == 501:
+                self._method_not_allowed()
+                return
+            super().send_error(code, message, explain)
 
         def log_message(self, *args) -> None:  # keep the console clean
             pass
@@ -255,18 +283,16 @@ def create_server(account: str = "main", synthetic: bool = False,
                   public: bool = False) -> ThreadingHTTPServer:
     """Bind and return a (not-yet-serving) server. Pass port=0 for an OS-assigned
     free port (read it back from `.server_address[1]`). Used by the desktop app,
-    which serves it on a background thread. ``public`` is accepted for symmetry
-    with `serve`; the refusal to bind publicly by accident lives in `serve`."""
+    which serves it on a background thread. A non-loopback host is refused unless
+    ``public`` is set, so no caller can expose the site by accident."""
+    if not _is_loopback(host) and not public:
+        raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
+                         f"this site to the internet on purpose.")
     return ThreadingHTTPServer((host, port), make_handler(account, synthetic))
 
 
 def serve(account: str = "main", synthetic: bool = False,
           host: str = "127.0.0.1", port: int = 8787, public: bool = False) -> None:
-    if not _is_loopback(host) and not public:
-        raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
-                         f"this site to the internet on purpose.")
-    if not public:
-        warn_if_public_bind(host)
     httpd = create_server(account, synthetic, host, port, public)
     mode = "synthetic" if synthetic else "live"
     print(f"📊 Dashboard for account '{account}' ({mode}) → http://{host}:{port}")

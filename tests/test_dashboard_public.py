@@ -58,6 +58,7 @@ def test_every_page_is_open(site):
 
 
 def test_healthz_is_ok_without_db_or_data(site, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
     def boom(*a, **k):
         raise RuntimeError("must not be touched")
     monkeypatch.setattr(pt, "latest_region_data", boom)
@@ -68,7 +69,7 @@ def test_healthz_is_ok_without_db_or_data(site, monkeypatch):
 
 
 def test_writes_are_not_allowed(site):
-    for method in ("POST", "PUT", "DELETE", "PATCH"):
+    for method in ("POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "BREW"):
         status, headers, _ = request(site, method, "/api/overview")
         assert status == 405 and headers["Allow"] == "GET, HEAD"
 
@@ -76,6 +77,11 @@ def test_writes_are_not_allowed(site):
 def test_public_bind_needs_the_public_flag():
     with pytest.raises(SystemExit, match="--public"):
         server.serve(host="0.0.0.0", port=0)
+
+
+def test_create_server_refuses_a_public_bind_too():
+    with pytest.raises(SystemExit, match="--public"):
+        server.create_server("x", synthetic=True, host="0.0.0.0", port=0)
 
 
 def test_public_flag_reaches_serve(monkeypatch):
@@ -132,9 +138,12 @@ def test_a_failed_download_is_not_cached():
         if len(calls) == 1:
             raise RuntimeError("yahoo said no")
         return FAKE
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
     with pytest.raises(RuntimeError):
-        price_cache.region_data(REGION_US, False, loader=flaky)
-    assert price_cache.region_data(REGION_US, False, loader=flaky) is FAKE
+        price_cache.region_data(REGION_US, False, loader=flaky, clock=clock)
+    now[0] = 61.0                       # the failure is remembered for 60 s only
+    assert price_cache.region_data(REGION_US, False, loader=flaky, clock=clock) is FAKE
     assert len(calls) == 2
 
 
@@ -153,6 +162,10 @@ def test_classic_view_goes_through_the_cache(tmp_path, monkeypatch):
         fx_calls.append(1)
         return real_fx(True, prev=prev, regions=regions)
     monkeypatch.setattr(pt, "latest_region_data", fake_region)
+
+    def no_network(*a, **k):
+        raise RuntimeError("no network in tests")
+    monkeypatch.setattr(price_cache, "fx_table", no_network)   # benchmark line
     monkeypatch.setattr(pt, "fx_snapshot", fake_fx)
     httpd = _start(synthetic=False)
     try:
@@ -172,7 +185,7 @@ def test_no_secret_in_any_response(site, monkeypatch):
     for path in ("/", "/api/overview", "/api/meta", "/api/account/FULL",
                  "/api/account/PUBACCT", "/api/state", "/healthz"):
         status, _, body = request(site, "GET", path)
-        assert status != 500 or path == "/api/account/FULL", path
+        assert status != 500, path
         text = body.decode()
         assert "ghp_" not in text and "supersecretpw" not in text, path
         assert b"response withheld" not in body, path
@@ -232,7 +245,7 @@ def test_a_db_blip_is_retried_once(site, monkeypatch):
     from trading_algo import pg_store
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
     resets, calls = [], []
-    monkeypatch.setattr(pg_store, "reset_shared", lambda: resets.append(1))
+    monkeypatch.setattr(pg_store, "reset_shared", lambda *a: resets.append(1))
 
     def flaky(hints):
         calls.append(1)
@@ -249,7 +262,7 @@ def test_a_persistent_db_outage_is_a_clean_503(site, monkeypatch):
     psycopg = pytest.importorskip("psycopg")
     from trading_algo import pg_store
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
-    monkeypatch.setattr(pg_store, "reset_shared", lambda: None)
+    monkeypatch.setattr(pg_store, "reset_shared", lambda *a: None)
 
     def down(hints):
         raise psycopg.OperationalError("connection refused")
@@ -267,3 +280,156 @@ def test_api_module_has_no_direct_uncached_fetch():
     src = inspect.getsource(api)
     assert "paper_trade.latest_region_data" not in src
     assert "paper_trade.fx_snapshot" not in src
+
+
+# --- fix round 1 --------------------------------------------------------------
+def test_waiters_share_the_leaders_failure():
+    calls = []
+
+    def failing(region, s):
+        calls.append(1)
+        time.sleep(0.3)
+        raise RuntimeError("yahoo down")
+    errors = []
+
+    def visit():
+        try:
+            price_cache.region_data(REGION_US, False, loader=failing)
+        except RuntimeError as exc:
+            errors.append(exc)
+    ts = [threading.Thread(target=visit) for _ in range(5)]
+    t0 = time.monotonic()
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert len(calls) == 1 and len(errors) == 5
+    assert time.monotonic() - t0 < 1.0
+
+
+def test_no_new_download_for_60s_after_a_failure():
+    calls = []
+    now = [100.0]
+
+    def failing(region, s):
+        calls.append(1)
+        raise RuntimeError("down")
+    clock = lambda: now[0]  # noqa: E731
+    for dt in (0, 5, 59):
+        now[0] = 100.0 + dt
+        with pytest.raises(RuntimeError):
+            price_cache.region_data(REGION_US, False, loader=failing, clock=clock)
+    assert len(calls) == 1
+    now[0] = 100.0 + 61
+    with pytest.raises(RuntimeError):
+        price_cache.region_data(REGION_US, False, loader=failing, clock=clock)
+    assert len(calls) == 2
+
+
+def test_failing_refresh_serves_the_last_good_value():
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    good = lambda r, s: FAKE  # noqa: E731
+
+    def failing(r, s):
+        raise RuntimeError("down")
+    price_cache.region_data(REGION_US, False, loader=good, clock=clock)
+    now[0] = 901
+    assert price_cache.region_data(REGION_US, False, loader=failing, clock=clock) is FAKE
+    now[0] = 901 + 100       # past the 60 s window: retries, fails, still stale-good
+    assert price_cache.region_data(REGION_US, False, loader=failing, clock=clock) is FAKE
+
+
+def test_too_stale_value_is_an_error():
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+
+    def failing(r, s):
+        raise RuntimeError("down")
+    price_cache.region_data(REGION_US, False, loader=lambda r, s: FAKE, clock=clock)
+    now[0] = 24 * 3600 + 1
+    with pytest.raises(RuntimeError):
+        price_cache.region_data(REGION_US, False, loader=failing, clock=clock)
+
+
+def test_fx_table_follows_the_same_rules(monkeypatch):
+    from trading_algo import fx
+    calls = []
+
+    def failing(*a, **k):
+        calls.append(1)
+        raise RuntimeError("down")
+    monkeypatch.setattr(fx, "load_fx", failing)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            price_cache.fx_table(["USD", "GBP"], "AUD", "2012-01-01")
+    assert len(calls) == 1
+
+
+def test_fx_snapshot_is_shared_but_carry_forward_is_per_book(monkeypatch):
+    calls = []
+
+    def fake(synthetic, prev=None, regions=None):
+        calls.append(prev)
+        return {"AUD": 1.0}                    # USD failed: omitted
+    monkeypatch.setattr(pt, "fx_snapshot", fake)
+    a = price_cache.fx_snapshot(False, {"USD": 0.7}, ["ASX", "US"])
+    b = price_cache.fx_snapshot(False, {"USD": 0.9}, ["US", "ASX"])
+    assert len(calls) == 1 and calls[0] is None
+    assert a["USD"] == 0.7 and b["USD"] == 0.9
+
+
+def test_old_entries_are_evicted():
+    now = [0.0]
+    clock = lambda: now[0]  # noqa: E731
+    for k in ("A", "B"):
+        price_cache._get((k,), lambda: 1, clock)
+    now[0] = 25 * 3600
+    price_cache._get(("C",), lambda: 1, clock)
+    assert set(price_cache._entries) == {("C",)}
+
+
+def test_a_secret_in_the_url_changes_nothing(site, monkeypatch):
+    monkeypatch.setenv("SITE_PASSWORD", "letmein2026!!")
+    right = request(site, "GET", "/api/account/letmein2026!!")
+    wrong = request(site, "GET", "/api/account/zzzzzzzzzzzzz")
+    assert right[0] == wrong[0] == 404 and right[2] == wrong[2]
+    assert b"letmein" not in right[2]
+    assert request(site, "GET", "/api/backtest/letmein2026!!")[2] == \
+        request(site, "GET", "/api/backtest/zzzzzzzzzzzzz")[2]
+
+
+def test_static_files_are_exempt_from_the_net(site, monkeypatch):
+    monkeypatch.setenv("SOME_TOKEN", "<!doctype html")      # appears in index.html
+    assert request(site, "GET", "/")[0] == 200
+
+
+def test_reset_shared_only_resets_the_failed_connection(monkeypatch):
+    pytest.importorskip("psycopg")
+    from trading_algo import pg_store
+
+    class Conn:
+        closed = False
+        broken = False
+
+        def close(self):
+            self.closed = True
+    old, new = Conn(), Conn()
+    pg_store._shared = new
+    try:
+        pg_store.reset_shared(old)          # someone already reconnected
+        assert pg_store._shared is new and not new.closed
+        pg_store.reset_shared(new)
+        assert pg_store._shared is None and new.closed
+    finally:
+        pg_store._shared = None
+
+
+def test_connect_has_a_timeout(monkeypatch):
+    pytest.importorskip("psycopg")
+    from trading_algo import pg_store
+    seen = {}
+    monkeypatch.setattr(pg_store.psycopg, "connect",
+                        lambda url, **kw: seen.update(kw))
+    pg_store.connect("postgresql://x")
+    assert seen["connect_timeout"] == 10
