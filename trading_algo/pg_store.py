@@ -103,10 +103,18 @@ def doc_put(conn: psycopg.Connection, key: str, payload: str, owner: str) -> Non
         (key, owner, payload))
 
 
-def doc_keys(conn: psycopg.Connection, prefix: str = "") -> list[str]:
-    """Sorted keys starting with ``prefix`` (matched literally, not as a LIKE pattern)."""
-    rows = conn.execute('SELECT key FROM docs WHERE starts_with(key, %s) ORDER BY key COLLATE "C"',
-                        (prefix,)).fetchall()
+def doc_text(conn: psycopg.Connection, key: str) -> str | None:
+    """The doc's stored JSON text, byte-for-byte as written (``json`` keeps it verbatim)."""
+    row = conn.execute("SELECT body::text FROM docs WHERE key = %s", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def doc_keys(conn: psycopg.Connection, prefix: str = "", owner: str | None = None) -> list[str]:
+    """Sorted keys starting with ``prefix`` (matched literally, not as a LIKE
+    pattern), optionally only those with this ``owner`` ('worker' or 'git')."""
+    rows = conn.execute(
+        'SELECT key FROM docs WHERE starts_with(key, %s) AND (%s::text IS NULL OR owner = %s) '
+        'ORDER BY key COLLATE "C"', (prefix, owner, owner)).fetchall()
     return [r[0] for r in rows]
 
 

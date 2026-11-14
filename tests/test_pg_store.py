@@ -139,3 +139,23 @@ def test_book_stamp_moves_on_save_and_none_when_absent(pg_backend):
     pg_store.book_save(conn, "s", "a", '{"v": 2}')
     t2 = pg_store.book_stamp(conn, "s", "a")
     assert t1 is not None and t2 > t1
+
+
+def test_doc_text_is_verbatim_and_none_when_absent(pg_backend):
+    conn = pg_store.shared()
+    text = '{ "z":1,\n  "a" : [1,2] }\n'          # odd spacing and a trailing newline
+    pg_store.doc_put(conn, "d.json", text, owner="worker")
+    assert pg_store.doc_text(conn, "d.json") == text
+    assert pg_store.doc_text(conn, "nope.json") is None
+
+
+def test_doc_keys_owner_filter(pg_backend):
+    conn = pg_store.shared()
+    pg_store.doc_put(conn, "w1.json", "{}", owner="worker")
+    pg_store.doc_put(conn, "g1.json", "{}", owner="git")
+    pg_store.doc_put(conn, "w2.json", "{}", owner="worker")
+    assert pg_store.doc_keys(conn, owner="worker") == ["w1.json", "w2.json"]
+    assert pg_store.doc_keys(conn, owner="git") == ["g1.json"]
+    assert pg_store.doc_keys(conn, "w2", owner="worker") == ["w2.json"]
+    assert pg_store.doc_keys(conn, "g", owner="worker") == []
+    assert pg_store.doc_keys(conn) == ["g1.json", "w1.json", "w2.json"]
