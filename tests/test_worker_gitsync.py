@@ -290,7 +290,7 @@ def test_orphans_are_reported_once_and_never_deleted(pg_seeded, remote, tmp_path
     assert gitsync.sync(str(tmp_path / "wd"), remote=url) == "committed"
     orphan = [s for s in sent if s[0][0] == "worker_gitsync_orphans"]
     assert len(orphan) == 1 and orphan[0][1]["level"] == "warning"
-    assert "matt" in orphan[0][0][1] and "champions_matt.json" in orphan[0][0][1]
+    assert "fx_books.db book 'matt'" in orphan[0][0][1] and "champions_matt.json" in orphan[0][0][1]
     names = _g(bare, "ls-tree", "-r", "--name-only", "main")
     assert "state/fx_state_matt.json" in names and "state/champions_matt.json" in names
     f = tmp_path / "fx.db"
@@ -308,3 +308,75 @@ def test_stale_git_lock_self_heals_by_reclone(pg_seeded, remote, tmp_path):
     _bump(321.0)
     assert gitsync.sync(str(wd), remote=url) == "committed"
     assert json.loads(_show(bare, "state/paper_state_full.json"))["cash"] == 321.0
+
+
+# ---- fix round 2 ----
+
+def test_checkout_refuses_a_directory_gitsync_did_not_create(tmp_path):
+    """T11-r2a: a real repo passed as --workdir must come out byte-for-byte untouched."""
+    repo = tmp_path / "scratch"
+    repo.mkdir()
+    _g(repo, "init", "-q", "-b", "main")
+    (repo / "a.txt").write_text("one")
+    _g(repo, "add", "-A"); _g(repo, "commit", "-q", "-m", "c1")
+    _g(repo, "branch", "feature")
+    (repo / "a.txt").write_text("edited, unstaged")
+    (repo / "untracked.txt").write_text("keep me")
+
+    def snap():
+        return (_g(repo, "rev-parse", "HEAD"), _g(repo, "branch", "--list"),
+                _g(repo, "status", "--porcelain"), (repo / "a.txt").read_text(),
+                (repo / "untracked.txt").read_text())
+    before = snap()
+    with pytest.raises(gitsync.GitSyncError, match="not a gitsync working copy"):
+        gitsync.checkout(str(repo), "file:///nonexistent")
+    assert snap() == before
+
+
+def test_self_heal_leaves_a_trace_of_the_first_error(pg_seeded, remote, tmp_path, capsys):
+    url, _ = remote
+    wd = tmp_path / "wd"
+    gitsync.sync(str(wd), remote=url)
+    (wd / ".git" / "index.lock").write_text("")
+    _bump(11.0)
+    capsys.readouterr()
+    gitsync.sync(str(wd), remote=url)
+    assert "index.lock" in capsys.readouterr().out
+
+
+def test_second_gitsync_fails_fast_while_one_holds_the_lock(pg_seeded, remote, tmp_path, monkeypatch, capsys):
+    import fcntl
+    url, bare = remote
+    wd = str(tmp_path / "wd")
+    head = _g(bare, "rev-parse", "main")
+    _bump(5.0)
+    with open(wd + ".lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(gitsync.GitSyncError, match="another gitsync is already running"):
+            gitsync.sync(wd, remote=url)
+        with pytest.raises(gitsync.GitSyncError, match="another gitsync is already running"):
+            gitsync.bootstrap(wd, remote=url, replace=False)
+        monkeypatch.setenv("WORKER_MODE", "live")
+        assert gitsync.main(["sync", "--workdir", wd, "--remote", url]) == 1
+        assert "another gitsync is already running" in capsys.readouterr().err
+    assert _g(bare, "rev-parse", "main") == head
+    assert gitsync.sync(wd, remote=url) == "committed"   # released: works again
+
+
+def test_row_only_orphan_is_reported(pg_seeded, remote, tmp_path, monkeypatch):
+    """A book present only as a SQLite row in the checkout (no JSON mirror)."""
+    url, bare = remote
+
+    def add_ghost(c):
+        db = c / "state" / "paper_books.db"
+        storage.sqlite_save(str(db), "ghost", _book(1.0))
+        gitsync.make_self_contained(str(c / "state"))
+    _push_from_clone(url, tmp_path, "ghostly", add_ghost)
+    _bump(6.0)
+    sent = []
+    monkeypatch.setattr(gitsync, "notify", lambda *a, **k: sent.append((a, k)))
+    gitsync.sync(str(tmp_path / "wd"), remote=url)
+    orphan = [s for s in sent if s[0][0] == "worker_gitsync_orphans"]
+    assert len(orphan) == 1 and "paper_books.db book 'ghost'" in orphan[0][0][1]
+    f = tmp_path / "p.db"; f.write_bytes(_show(bare, "state/paper_books.db"))
+    assert storage.sqlite_load(str(f), "ghost") is not None

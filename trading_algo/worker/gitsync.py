@@ -22,6 +22,8 @@ manual ``git rm``.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import gc
 import os
 import shutil
@@ -78,17 +80,45 @@ def _git(workdir: str, *args: str) -> str:
     return p.stdout
 
 
+MARKER = os.path.join(".git", "trading-algo-gitsync")
+
+
+def _require_ours(workdir: str) -> None:
+    """Refuse to reset, clean or delete a directory gitsync did not clone itself:
+    ``--workdir`` may be pointed at a real repo, and these steps destroy work."""
+    if not os.path.exists(os.path.join(workdir, MARKER)):
+        raise GitSyncError(f"{workdir} is not a gitsync working copy (no .git/trading-algo-gitsync "
+                           "marker) - refusing to reset or delete it")
+
+
 def checkout(workdir: str, remote: str) -> None:
     """Make ``workdir`` an exact, clean copy of origin/main. If an existing
-    workdir will not update (e.g. a stale ``index.lock`` from a git process the
-    runner killed), delete it and re-clone ONCE rather than fail every night."""
+    gitsync workdir will not update (e.g. a stale ``index.lock`` from a git
+    process the runner killed), say why, delete it and re-clone ONCE rather than
+    fail every night."""
     if not os.path.isdir(os.path.join(workdir, ".git")):
         return _checkout(workdir, remote)
+    _require_ours(workdir)
     try:
         _checkout(workdir, remote)
-    except GitSyncError:
-        shutil.rmtree(workdir, ignore_errors=True)
+    except GitSyncError as e:
+        print(f"[gitsync] checkout failed, re-cloning once: {redact(str(e))}", flush=True)
+        _require_ours(workdir)
+        shutil.rmtree(workdir)
         _checkout(workdir, remote)
+
+
+@contextlib.contextmanager
+def _exclusive(workdir: str):
+    """One gitsync per workdir: a non-blocking flock on ``<workdir>.lock``."""
+    path = os.path.abspath(workdir).rstrip("/") + ".lock"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise GitSyncError(f"another gitsync is already running on {workdir}") from None
+        yield
 
 
 def _checkout(workdir: str, remote: str) -> None:
@@ -96,6 +126,8 @@ def _checkout(workdir: str, remote: str) -> None:
         os.makedirs(os.path.dirname(os.path.abspath(workdir)), exist_ok=True)
         _git(os.path.dirname(os.path.abspath(workdir)),
              "clone", "--depth", "1", "--branch", "main", remote, os.path.abspath(workdir))
+        with open(os.path.join(workdir, MARKER), "w") as f:
+            f.write("created by trading_algo.worker.gitsync\n")
         return
     _git(workdir, "remote", "set-url", "origin", remote)   # the token may have rotated
     _git(workdir, "fetch", "--depth", "1", "origin", "main")
@@ -213,7 +245,11 @@ def _cycle(workdir: str, remote: str) -> bool:
 
 def sync(workdir: str, *, remote: str | None = None, push: bool = True) -> str:
     """Returns ``"committed"`` or ``"no-change"``. Raises GitSyncError after 3 failed pushes."""
-    remote = remote or remote_url()
+    with _exclusive(workdir):
+        return _sync(workdir, remote or remote_url(), push)
+
+
+def _sync(workdir: str, remote: str, push: bool) -> str:
     last = ""
     for attempt in range(1, ATTEMPTS + 1):
         if not _cycle(workdir, remote):
@@ -233,8 +269,9 @@ def sync(workdir: str, *, remote: str | None = None, push: bool = True) -> str:
 
 def bootstrap(workdir: str, *, remote: str | None = None, replace: bool) -> dict[str, int]:
     """Load Postgres from main's ``state/`` (``replace`` empties it first)."""
-    checkout(workdir, remote or remote_url())
-    return state_io.import_dir(os.path.join(workdir, "state"), replace=replace)
+    with _exclusive(workdir):
+        checkout(workdir, remote or remote_url())
+        return state_io.import_dir(os.path.join(workdir, "state"), replace=replace)
 
 
 def main(argv: list[str] | None = None) -> int:
