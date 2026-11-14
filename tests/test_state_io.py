@@ -264,3 +264,31 @@ def test_cli_main(pg_backend, tmp_path, capsys):
     capsys.readouterr()
     assert state_io.main(["compare", str(a), str(b)]) == 1
     assert "'cash'" in capsys.readouterr().out
+
+
+def test_export_is_one_consistent_snapshot(pg_backend, tmp_path, monkeypatch):
+    """R11-b: a book saved by ANOTHER connection after the export's snapshot began
+    is absent from that export (REPEATABLE READ) and present in the next one."""
+    from trading_algo import pg_store
+    src = _make_src(tmp_path / "src")
+    state_io.import_dir(str(src))
+    real, fired = pg_store.book_load, []
+
+    def hooked(conn, store, account):
+        if not fired:
+            fired.append(1)
+            other = pg_store.connect()
+            try:
+                pg_store.book_save(other, "fx_books.db", "late", json.dumps(_book(9.0)))
+                pg_store.doc_put(other, "champions_late.json", "{}", owner="worker")
+            finally:
+                other.close()
+        return real(conn, store, account)
+
+    monkeypatch.setattr(pg_store, "book_load", hooked)
+    first = tmp_path / "first"; state_io.export_dir(str(first))
+    assert fired and not (first / "fx_state_late.json").exists()
+    assert not (first / "champions_late.json").exists()
+    second = tmp_path / "second"; state_io.export_dir(str(second))
+    assert (second / "fx_state_late.json").exists()
+    assert (second / "champions_late.json").exists()

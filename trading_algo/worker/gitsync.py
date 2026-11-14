@@ -1,0 +1,204 @@
+"""Nightly export to ``main`` and bootstrap from ``main``.
+
+    python -m trading_algo.worker.gitsync sync                 # live mode only
+    python -m trading_algo.worker.gitsync bootstrap [--replace]  # any mode
+
+``sync`` is the backup, the public site's data source and the way back to
+GitHub: check out main, import the git-owned docs (so Postgres sees what a human
+committed), export Postgres over ``state/``, commit, push. A rejected push is
+retried by REDOING THE WHOLE CYCLE from a fresh checkout (never a rebase, which
+a shallow clone may lack the history for; never a force push, which could erase
+someone else's commit). Nothing here touches git config: identity is passed per
+command with ``-c``.
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import os
+import sqlite3
+import subprocess
+import sys
+
+from trading_algo import state_io
+from trading_algo.notifications import notify
+from trading_algo.worker.runner import redact_secrets
+
+REPO = "mattfanning90-sudo/Trading-Algo"
+DEFAULT_WORKDIR = "/tmp/trading-algo-repo"
+COMMIT_MESSAGE = "chore(state): nightly export from Railway [skip ci]"
+ATTEMPTS = 3
+_IDENTITY = ["-c", "user.name=trading-algo-worker",
+             "-c", "user.email=noreply@users.noreply.github.com"]
+
+
+class GitSyncError(RuntimeError):
+    """A git step failed; the message is already redacted."""
+
+    def __init__(self, message: str, returncode: int | None = None) -> None:
+        super().__init__(message)
+        self.returncode = returncode
+
+
+def remote_url() -> str:
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if token:
+        return f"https://x-access-token:{token}@github.com/{REPO}.git"
+    return f"https://github.com/{REPO}.git"
+
+
+def redact(text: str) -> str:
+    """Remove the GitHub token (whatever its length) and every other secret-named value."""
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if token:
+        text = text.replace(token, "[redacted]")
+    return redact_secrets(text)
+
+
+def _git(workdir: str, *args: str) -> str:
+    """Run ``git <args>`` in ``workdir``; return stdout. Failure raises a redacted GitSyncError."""
+    cmd = ["git", *args]
+    try:
+        p = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
+    except OSError as e:
+        raise GitSyncError(redact(f"git could not run: {e}")) from None
+    if p.returncode != 0:
+        raise GitSyncError(redact(
+            f"git {' '.join(args)} failed (exit {p.returncode}): {(p.stderr or p.stdout).strip()}"),
+            p.returncode)
+    return p.stdout
+
+
+def checkout(workdir: str, remote: str) -> None:
+    """Make ``workdir`` an exact, clean copy of origin/main."""
+    if not os.path.isdir(os.path.join(workdir, ".git")):
+        os.makedirs(os.path.dirname(os.path.abspath(workdir)), exist_ok=True)
+        _git(os.path.dirname(os.path.abspath(workdir)),
+             "clone", "--depth", "1", "--branch", "main", remote, os.path.abspath(workdir))
+        return
+    _git(workdir, "remote", "set-url", "origin", remote)   # the token may have rotated
+    _git(workdir, "fetch", "--depth", "1", "origin", "main")
+    _git(workdir, "reset", "--hard", "origin/main")
+    _git(workdir, "clean", "-fdx")   # leftovers (incl. ignored -wal/-shm) from a failed cycle
+
+
+def _needs_finalising(path: str) -> bool:
+    """True if the store is in WAL mode (header bytes 18-19 are 2) or has a sidecar.
+    Switching modes bumps the file's change counter, so only do it when needed."""
+    if not os.path.exists(path):
+        return False
+    if os.path.exists(path + "-wal") or os.path.exists(path + "-shm"):
+        return True
+    with open(path, "rb") as f:
+        head = f.read(20)
+    return len(head) == 20 and head[18] == 2 and head[19] == 2
+
+
+def make_self_contained(state_dir: str) -> None:
+    """Checkpoint every exported SQLite store into its main file (and leave WAL
+    mode so the sidecars are deleted), then prove no
+    -wal/-shm sidecar remains: those are git-ignored, so a commit that depended
+    on them would silently lose data."""
+    # storage.sqlite_save leaves its connection to the garbage collector (a
+    # reference cycle), and an open connection holds the file locked.
+    gc.collect()
+    for store in state_io.BOOK_STORES:
+        path = os.path.join(state_dir, store)
+        if not _needs_finalising(path):
+            continue   # untouched since checkout: leave its bytes alone
+        conn = sqlite3.connect(path, timeout=5)
+        try:
+            busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+            # Leaving WAL mode removes -wal/-shm, which closing alone does not
+            # reliably do; the next storage.sqlite_* call switches it back.
+            conn.execute("PRAGMA journal_mode=DELETE")
+        except sqlite3.Error as e:
+            raise GitSyncError(f"{store}: could not checkpoint its write-ahead log ({e})") from None
+        finally:
+            conn.close()
+        if busy:
+            raise GitSyncError(f"{store}: could not checkpoint its write-ahead log (busy)")
+    left = [f for f in sorted(os.listdir(state_dir)) if f.endswith(("-wal", "-shm"))]
+    if left:
+        raise GitSyncError("refusing to commit: write-ahead sidecar(s) still present: " + ", ".join(left))
+
+
+def _has_staged(workdir: str) -> bool:
+    """``git diff --cached --quiet`` exits 0 for no changes, 1 for changes."""
+    try:
+        _git(workdir, "diff", "--cached", "--quiet")
+        return False
+    except GitSyncError as e:
+        if e.returncode == 1:
+            return True
+        raise
+
+
+def _cycle(workdir: str, remote: str) -> bool:
+    """checkout -> import git-owned -> export -> commit. True if a commit was made."""
+    checkout(workdir, remote)
+    state = os.path.join(workdir, "state")
+    os.makedirs(state, exist_ok=True)
+    state_io.import_dir(state, git_owned_only=True)
+    state_io.export_dir(state)
+    make_self_contained(state)
+    _git(workdir, "add", "state/")
+    if not _has_staged(workdir):
+        return False
+    _git(workdir, *_IDENTITY, "commit", "-q", "-m", COMMIT_MESSAGE)
+    return True
+
+
+def sync(workdir: str, *, remote: str | None = None, push: bool = True) -> str:
+    """Returns ``"committed"`` or ``"no-change"``. Raises GitSyncError after 3 failed pushes."""
+    remote = remote or remote_url()
+    last = ""
+    for attempt in range(1, ATTEMPTS + 1):
+        if not _cycle(workdir, remote):
+            return "no-change"
+        if not push:
+            return "committed"
+        try:
+            _git(workdir, "push", "origin", "HEAD:main")
+            return "committed"
+        except GitSyncError as e:   # rejected: someone pushed first. Redo the whole cycle.
+            last = str(e)
+    msg = (f"The nightly state export could not be pushed to GitHub after {ATTEMPTS} attempts. "
+           "Nothing was lost: the books are safe in the database, and the next run will retry.")
+    notify("worker_gitsync_failed", msg, level="error")
+    raise GitSyncError(f"{msg} Last error: {last}")
+
+
+def bootstrap(workdir: str, *, remote: str | None = None, replace: bool) -> dict[str, int]:
+    """Load Postgres from main's ``state/`` (``replace`` empties it first)."""
+    checkout(workdir, remote or remote_url())
+    return state_io.import_dir(os.path.join(workdir, "state"), replace=replace)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m trading_algo.worker.gitsync")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("sync", "bootstrap"):
+        p = sub.add_parser(name)
+        p.add_argument("--workdir", default=DEFAULT_WORKDIR)
+        p.add_argument("--remote", default=None)
+        if name == "bootstrap":
+            p.add_argument("--replace", action="store_true")
+    args = ap.parse_args(argv)
+    if args.cmd == "sync" and os.environ.get("WORKER_MODE", "trial") != "live":
+        print("gitsync sync only runs when WORKER_MODE=live; this worker is in trial mode, "
+              "so it will not write to GitHub.", file=sys.stderr)
+        return 2
+    try:
+        if args.cmd == "sync":
+            print(sync(args.workdir, remote=args.remote))
+        else:
+            print(bootstrap(args.workdir, remote=args.remote, replace=args.replace))
+    except GitSyncError as e:
+        print(redact(str(e)), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

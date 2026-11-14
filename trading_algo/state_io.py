@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import sys
 from datetime import datetime, timezone
 
@@ -126,6 +127,22 @@ def _iso(v: object) -> object:
     return v
 
 
+def _stored_book(db: str, account: str) -> dict | None:
+    """The book a ``.db`` holds, read WITHOUT touching the file (no WAL switch,
+    no change-counter bump: ``storage.sqlite_load`` would alter its bytes)."""
+    if not os.path.exists(db):
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            row = conn.execute("SELECT state FROM books WHERE account = ?", (account,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    return json.loads(row[0]) if row else None
+
+
 def export_dir(dst: str) -> dict[str, int]:
     """Write Postgres out to ``dst`` in today's file format. Overwrites the files
     it writes, leaves everything else alone, never deletes. Skips git-owned docs."""
@@ -134,22 +151,39 @@ def export_dir(dst: str) -> dict[str, int]:
     from trading_algo import pg_store
     conn = pg_store.shared()
     os.makedirs(dst, exist_ok=True)
-    books = docs = 0
-    for store, prefix in BOOK_STORES.items():
-        for account in pg_store.book_accounts(conn, store):
-            state = pg_store.book_load(conn, store, account)
-            if state is None:   # deleted between listing and loading
-                continue
-            storage.atomic_write_json(os.path.join(dst, f"{prefix}{account}.json"), state)
-            storage.sqlite_save(os.path.join(dst, store), account, state)
-            books += 1
-    for key in pg_store.doc_keys(conn, owner="worker"):
-        text = pg_store.doc_text(conn, key)
-        assert text is not None
-        storage._atomic_write_text(os.path.join(dst, key), text)
-        docs += 1
+    # ALL reads happen in ONE REPEATABLE READ, READ ONLY transaction, so the
+    # export is a single consistent snapshot (a book and the docs about it can
+    # never come from different moments). In autocommit mode ``conn.transaction()``
+    # issues a plain BEGIN, so the isolation level is set by the first statement:
+    # https://www.psycopg.org/psycopg3/docs/basic/transactions.html
+    # https://www.postgresql.org/docs/16/sql-set-transaction.html
+    # Files are written after the transaction closes: it stays short.
+    books_out: list[tuple[str, str, dict]] = []
+    docs_out: list[tuple[str, str]] = []
     cols = ["id", "job", "slot", "started_at", "finished_at", "status", "verdict", "log", "manual"]
-    rows = conn.execute(f"SELECT {', '.join(cols)} FROM job_runs ORDER BY id").fetchall()
+    with conn.transaction():
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        for store, prefix in BOOK_STORES.items():
+            for account in pg_store.book_accounts(conn, store):
+                state = pg_store.book_load(conn, store, account)
+                if state is not None:
+                    books_out.append((store, account, state))
+        for key in pg_store.doc_keys(conn, owner="worker"):
+            text = pg_store.doc_text(conn, key)
+            assert text is not None
+            docs_out.append((key, text))
+        rows = conn.execute(f"SELECT {', '.join(cols)} FROM job_runs ORDER BY id").fetchall()
+    for store, account, state in books_out:
+        prefix = BOOK_STORES[store]
+        storage.atomic_write_json(os.path.join(dst, f"{prefix}{account}.json"), state)
+        db = os.path.join(dst, store)
+        # sqlite_save stamps updated_at, so saving an unchanged book would still
+        # rewrite the .db bytes and make every nightly sync a commit.
+        if _stored_book(db, account) != state:
+            storage.sqlite_save(db, account, state)
+    for key, text in docs_out:
+        storage._atomic_write_text(os.path.join(dst, key), text)
+    books, docs = len(books_out), len(docs_out)
     runs = [{c: _iso(v) for c, v in zip(cols, row)} for row in rows]
     storage._atomic_write_text(os.path.join(dst, JOB_RUNS), json.dumps(runs, indent=2))
     return {"books": books, "docs": docs, "job_runs": len(runs)}
