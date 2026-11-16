@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Momentum — sign in</title>
+<style>
+  html, body { margin: 0; background: #060606; color: #d8d8d8; min-height: 100%;
+    font-family: ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 22rem; margin: 18vh auto 0; padding: 0 16px; }
+  label { display: block; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px; background: #111; color: inherit;
+    border: 1px solid #333; font: inherit; }
+  button { margin-top: 12px; padding: 8px 16px; background: #1b1b1b; color: inherit;
+    border: 1px solid #444; font: inherit; cursor: pointer; }
+  #failed { color: #e07a5f; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<main>
+  <p id="failed" hidden></p>
+  <form method="post" action="/login">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" autofocus required />
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+<script>
+  if (new URLSearchParams(location.search).get("failed") === "1") {
+    var el = document.getElementById("failed");
+    el.textContent = "That password didn't match. Try again.";
+    el.hidden = false;
+  }
+</script>
+</body>
+</html>

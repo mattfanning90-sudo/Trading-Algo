@@ -12,7 +12,10 @@ Routes
     /api/swarm/<KEY>        FX books: bred population, gate verdict, roster
     /healthz                liveness: 200 "ok", touches no database or market data
 
-Read-only: every method except GET/HEAD is 405. No request input is ever echoed
+    /login, /logout         Matt's sign-in (POST /login is the one write accepted)
+    /runs, /api/runs[/<id>/log]   scheduled-run history, signed-in only
+
+Read-only: every method except GET/HEAD is 405 (bar POST /login). No request input is ever echoed
 in a response body, and a last-resort net withholds any dynamic response that
 contains the value of a secret-looking environment variable.
 """
@@ -23,11 +26,14 @@ import json
 import os
 import re
 import sys
+import time
 import traceback
+from datetime import datetime
+from urllib.parse import parse_qs
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (api, backtest_store, fx_api, meta, overview, price_cache,
+from . import (api, auth, backtest_store, fx_api, meta, overview, price_cache,
                registry, swarm)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -108,6 +114,30 @@ def _reset_db(seen) -> None:
     pg_store.reset_shared(seen)
 
 
+_LOGIN_BODY_MAX = 4096
+_RUN_LOG_PATH = re.compile(r"^/api/runs/([0-9]{1,18})/log$")
+_AUTH_PAGES = {"/login": "login.html", "/runs": "runs.html"}
+
+
+def _json_default(obj):
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    raise TypeError(f"not JSON serialisable: {type(obj).__name__}")
+
+
+def _load_runs() -> list[dict]:
+    """Recent scheduled runs (no logs). Imported lazily: Postgres mode only."""
+    from .. import pg_store
+    from ..worker import history
+    return history.recent_runs(pg_store.shared())
+
+
+def _load_log(run_id: int) -> str | None:
+    from .. import pg_store
+    from ..worker import history
+    return history.run_log(pg_store.shared(), run_id)
+
+
 _CTYPES = {".html": "text/html", ".css": "text/css",
            ".js": "application/javascript", ".json": "application/json",
            ".svg": "image/svg+xml", ".ico": "image/x-icon",
@@ -145,7 +175,38 @@ def make_handler(account: str, synthetic: bool):
                 self.wfile.write(body)
 
         def _json(self, code: int, obj) -> None:
-            self._send(code, json.dumps(obj).encode(), "application/json; charset=utf-8")
+            self._send(code, json.dumps(obj, default=_json_default).encode(),
+                       "application/json; charset=utf-8")
+
+        def _redirect(self, location: str, cookie: str | None = None) -> None:
+            self.send_response(303)
+            self.send_header("Location", location)
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+        def _not_found(self) -> None:
+            self._send(404, b"not found", "text/plain; charset=utf-8", dynamic=False)
+
+        def _signed_in(self) -> bool:
+            token = auth.cookie_from(self.headers.get("Cookie"))
+            return auth.token_ok(token, time.time())
+
+        def _owner_gate(self, path: str) -> bool:
+            """True when the request was answered here (refused). Owner pages are
+            invisible (404) when login is not configured."""
+            if not auth.configured():
+                self._not_found()
+                return True
+            if self._signed_in():
+                return False
+            if path.startswith("/api/"):
+                self._json(401, {"error": "sign in to see this"})
+            else:
+                self._redirect("/login")
+            return True
 
         def _api(self, path: str) -> None:
             """Serve an API path. A dropped database connection resets the shared
@@ -169,7 +230,17 @@ def make_handler(account: str, synthetic: bool):
 
         def _api_once(self, path: str) -> None:
             try:
-                if path == "/api/state":
+                if path == "/api/runs":
+                    self._json(200, {"runs": _load_runs()})
+                elif path.startswith(auth.OWNER_PREFIX):
+                    m = _RUN_LOG_PATH.match(path)
+                    run_id = int(m.group(1)) if m else 0
+                    log = _load_log(run_id) if run_id > 0 else None
+                    if log is None:
+                        self._json(404, {"error": "no such run"})
+                    else:
+                        self._json(200, {"log": log})
+                elif path == "/api/state":
                     self._json(200, self._equity(account))
                 elif path == "/api/meta":
                     self._json(200, meta.build_meta())
@@ -237,12 +308,30 @@ def make_handler(account: str, synthetic: bool):
                 self._send(200, b"ok", "text/plain; charset=utf-8")
                 return
 
+            if auth.is_owner_path(path) and self._owner_gate(path):
+                return
+
+            if path in ("/login", "/logout", "/login.html", "/runs.html"):
+                if not auth.configured() or path.endswith(".html"):
+                    self._not_found()      # the pages are reached by clean URLs only
+                elif path == "/logout":
+                    self._redirect("/", auth.clear_cookie_header())
+                else:
+                    self._static("login.html")
+                return
+
+            if path == "/runs":            # signed in: the gate above let it through
+                self._static("runs.html")
+                return
+
             if path.startswith("/api/"):
                 self._api(path)
                 return
 
             # static files (path-traversal safe)
-            rel = "index.html" if path in ("/", "") else path.lstrip("/")
+            self._static("index.html" if path in ("/", "") else path.lstrip("/"))
+
+        def _static(self, rel: str) -> None:
             full = os.path.normpath(os.path.join(STATIC_DIR, rel))
             static_root = os.path.normpath(STATIC_DIR)
             if (os.path.commonpath([full, static_root]) != static_root
@@ -269,7 +358,42 @@ def make_handler(account: str, synthetic: bool):
             self.end_headers()
             self.wfile.write(body)
 
-        do_POST = do_PUT = do_DELETE = do_PATCH = _method_not_allowed  # noqa: N815
+        def do_POST(self) -> None:  # noqa: N802
+            """POST /login is the only write the site accepts."""
+            if self.path.split("?", 1)[0] != "/login":
+                self._method_not_allowed()
+            elif not auth.configured():
+                self._not_found()
+            else:
+                self._login()
+
+        def _login(self) -> None:
+            """Form login. Fixed-text errors; the submitted value is never echoed."""
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if self.headers.get("Transfer-Encoding") or "Content-Length" not in self.headers:
+                self.send_error(411)
+                return
+            try:
+                length = int(self.headers["Content-Length"])
+            except ValueError:
+                self.send_error(400)
+                return
+            if length < 0:
+                self.send_error(400)
+            elif length > _LOGIN_BODY_MAX:
+                self.send_error(413)
+            elif ctype != "application/x-www-form-urlencoded":
+                self.send_error(415)
+            else:
+                form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"),
+                                keep_blank_values=True)
+                given = (form.get("password") or [""])[0]
+                if auth.check_login(given):
+                    self._redirect("/runs", auth.cookie_header(auth.make_token(time.time())))
+                else:
+                    self._redirect("/login?failed=1")
+
+        do_PUT = do_DELETE = do_PATCH = _method_not_allowed  # noqa: N815
         do_OPTIONS = do_TRACE = do_CONNECT = _method_not_allowed  # noqa: N815
 
         def send_error(self, code, message=None, explain=None) -> None:
@@ -309,6 +433,7 @@ def create_server(account: str = "main", synthetic: bool = False,
     if not _is_loopback(host) and not public:
         raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
                          f"this site to the internet on purpose.")
+    auth.warn_if_weak()
     return ThreadingHTTPServer((host, port), make_handler(account, synthetic))
 
 
