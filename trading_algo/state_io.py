@@ -164,7 +164,9 @@ def export_dir(dst: str) -> dict[str, int]:
     # Files are written after the transaction closes: it stays short.
     books_out: list[tuple[str, str, dict]] = []
     docs_out: list[tuple[str, str]] = []
-    cols = ["id", "job", "slot", "started_at", "finished_at", "status", "verdict", "log", "manual"]
+    cols = ["id", "job", "slot", "started_at", "finished_at", "status", "verdict", "manual"]
+    # ``log`` (captured job output) is deliberately not exported: this file is
+    # committed to git, and job logs can carry paths or error text.
     with conn.transaction():
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         for store, prefix in BOOK_STORES.items():

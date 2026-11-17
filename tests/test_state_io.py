@@ -106,7 +106,8 @@ def test_export_writes_job_runs_as_ordered_iso_list(pg_backend, tmp_path):
     assert rows[0]["slot"].startswith("2026-01-02T00:00:00")
     assert rows[0]["finished_at"] is None and rows[0]["manual"] is False
     assert set(rows[0]) == {"id", "job", "slot", "started_at", "finished_at",
-                            "status", "verdict", "log", "manual"}
+                            "status", "verdict", "manual"}
+    assert all("log" not in r for r in rows)
     assert (dst / "job_runs.json").read_text().startswith("[\n  {")   # indent=2
 
 
