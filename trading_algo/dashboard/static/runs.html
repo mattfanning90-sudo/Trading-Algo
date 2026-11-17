@@ -29,8 +29,6 @@
   </table>
 </main>
 <script>
-  var LATE_MINUTES = 10;   // the trial's bar: a run may start at most this late
-
   function when(iso) {
     var d = new Date(iso);
     function fmt(zone) {
@@ -43,7 +41,7 @@
     if (r.status === "running") return "Running";
     if (r.status === "failed") return "Failed";
     if (r.status === "abandoned") return "Interrupted";
-    return r.delay_minutes > LATE_MINUTES ? "Late" : "On time";
+    return r.late ? "Late" : "On time";
   }
   function audit(r) {
     if (r.verdict === "pass") return "Passed";

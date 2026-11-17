@@ -26,9 +26,12 @@
   </form>
 </main>
 <script>
-  if (new URLSearchParams(location.search).get("failed") === "1") {
+  var q = new URLSearchParams(location.search);
+  var msg = q.get("failed") === "1" ? "That password didn't match. Try again."
+    : q.get("busy") === "1" ? "Too many sign-in attempts right now — try again in a minute." : "";
+  if (msg) {
     var el = document.getElementById("failed");
-    el.textContent = "That password didn't match. Try again.";
+    el.textContent = msg;
     el.hidden = false;
   }
 </script>

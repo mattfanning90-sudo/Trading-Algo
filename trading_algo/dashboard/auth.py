@@ -20,6 +20,7 @@ OWNER_PATHS = frozenset({"/runs", "/api/runs"})
 OWNER_PREFIX = "/api/runs/"            # /api/runs/<id>/log
 MIN_PASSWORD_LEN = 16
 WRONG_PAUSE_SECONDS = 1.0
+LOCK_WAIT_SECONDS = 5.0       # a queued guess gives up after this long: no pile-up
 
 # ONE lock for every password check, held across the pause after a wrong
 # answer: however many connections guess at once, they get ~1 guess a second.
@@ -59,13 +60,20 @@ def password_ok(given: str) -> bool:
     return hmac.compare_digest(given.encode("utf-8"), _password().encode("utf-8"))
 
 
-def check_login(given: str) -> bool:
-    """Serialised password check; a wrong answer pauses while holding the lock."""
-    with _CHECK_LOCK:
-        ok = password_ok(given)
-        if not ok:
-            time.sleep(WRONG_PAUSE_SECONDS)
-        return ok
+def check_login(given: str) -> str:
+    """``"ok"``, ``"wrong"`` or ``"busy"``. The comparison only ever happens while
+    holding the lock, and a wrong answer pauses while holding it. A request that
+    cannot get the lock within LOCK_WAIT_SECONDS compares nothing and is told
+    ``"busy"``, so an attacker cannot queue up threads that outlast the attack."""
+    if not _CHECK_LOCK.acquire(timeout=LOCK_WAIT_SECONDS):
+        return "busy"
+    try:
+        if password_ok(given):
+            return "ok"
+        time.sleep(WRONG_PAUSE_SECONDS)
+        return "wrong"
+    finally:
+        _CHECK_LOCK.release()
 
 
 def _key() -> bytes:

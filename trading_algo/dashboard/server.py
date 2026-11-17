@@ -79,12 +79,14 @@ _READ_ONLY = ("GET", "HEAD")      # the one place that says which methods are se
 
 def _leaked_secret(body: bytes) -> str | None:
     """Name of the first secret-looking env var whose value occurs in `body`
-    (values under 12 chars are ignored). Last-resort net: real responses never
-    contain one. Returns the NAME only, never the value."""
+    (values under 12 chars are ignored), as-is or JSON-escaped (a run log holding
+    a secret with a quote, backslash or accented letter is escaped in the JSON).
+    Last-resort net: real responses never contain one. Returns the NAME only."""
     for name, value in os.environ.items():
-        if (len(value) >= _MIN_SECRET_LEN and _SECRET_NAME.search(name)
-                and value.encode() in body):
-            return name
+        if len(value) >= _MIN_SECRET_LEN and _SECRET_NAME.search(name):
+            if (value.encode() in body
+                    or json.dumps(value)[1:-1].encode() in body):
+                return name
     return None
 
 
@@ -116,7 +118,7 @@ def _reset_db(seen) -> None:
 
 _LOGIN_BODY_MAX = 4096
 _RUN_LOG_PATH = re.compile(r"^/api/runs/([0-9]{1,18})/log$")
-_AUTH_PAGES = {"/login": "login.html", "/runs": "runs.html"}
+_PRIVATE_PAGES = frozenset({"login.html", "runs.html"})   # reached by /login, /runs only
 
 
 def _json_default(obj):
@@ -152,10 +154,19 @@ def _regime_hint(snapshot: dict) -> str | None:
     return f"{off[0]} RISK-OFF" if len(off) == 1 else f"{len(off)} SLEEVES RISK-OFF"
 
 
+class _Server(ThreadingHTTPServer):
+    """A deeper accept queue than the stdlib's 5: a burst of visitors (or one
+    scanner) must not get connections reset. It must be a class attribute, since
+    ``server_activate`` reads it during ``__init__``."""
+    request_queue_size = 128
+
+
 def make_handler(account: str, synthetic: bool):
     regime_hints: dict[str, str] = {}      # account -> chip, shared across requests
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30        # a slow or idle client cannot hold a thread forever
+
         def _send(self, code: int, body: bytes, ctype: str,
                   dynamic: bool = True) -> None:
             # Static files are git-tracked and cannot hold a runtime secret, so
@@ -231,7 +242,10 @@ def make_handler(account: str, synthetic: bool):
         def _api_once(self, path: str) -> None:
             try:
                 if path == "/api/runs":
-                    self._json(200, {"runs": _load_runs()})
+                    from ..worker.history import MAX_DELAY_MIN
+                    self._json(200, {"runs": [
+                        dict(r, late=(not r["manual"]) and r["delay_minutes"] > MAX_DELAY_MIN)
+                        for r in _load_runs()]})
                 elif path.startswith(auth.OWNER_PREFIX):
                     m = _RUN_LOG_PATH.match(path)
                     run_id = int(m.group(1)) if m else 0
@@ -311,17 +325,17 @@ def make_handler(account: str, synthetic: bool):
             if auth.is_owner_path(path) and self._owner_gate(path):
                 return
 
-            if path in ("/login", "/logout", "/login.html", "/runs.html"):
-                if not auth.configured() or path.endswith(".html"):
-                    self._not_found()      # the pages are reached by clean URLs only
+            if path in ("/login", "/logout"):
+                if not auth.configured():
+                    self._not_found()
                 elif path == "/logout":
                     self._redirect("/", auth.clear_cookie_header())
                 else:
-                    self._static("login.html")
+                    self._static("login.html", private_ok=True)
                 return
 
             if path == "/runs":            # signed in: the gate above let it through
-                self._static("runs.html")
+                self._static("runs.html", private_ok=True)
                 return
 
             if path.startswith("/api/"):
@@ -331,11 +345,15 @@ def make_handler(account: str, synthetic: bool):
             # static files (path-traversal safe)
             self._static("index.html" if path in ("/", "") else path.lstrip("/"))
 
-        def _static(self, rel: str) -> None:
+        def _static(self, rel: str, private_ok: bool = False) -> None:
             full = os.path.normpath(os.path.join(STATIC_DIR, rel))
             static_root = os.path.normpath(STATIC_DIR)
+            # Checked AFTER normalising, so "//login.html", "/./login.html" and
+            # "/runs.html/" cannot reach a page that has its own gate.
             if (os.path.commonpath([full, static_root]) != static_root
-                    or not os.path.isfile(full)):
+                    or not os.path.isfile(full)
+                    or (not private_ok
+                        and os.path.relpath(full, static_root) in _PRIVATE_PAGES)):
                 self._send(404, b"not found", "text/plain; charset=utf-8",
                            dynamic=False)
                 return
@@ -349,10 +367,13 @@ def make_handler(account: str, synthetic: bool):
         do_HEAD = do_GET  # noqa: N815
 
         def _method_not_allowed(self) -> None:
-            """The site is read-only: every method outside `_READ_ONLY` is 405."""
+            """The site is read-only: every method outside `_READ_ONLY` is 405
+            (/login also takes POST, and says so)."""
+            allow = (_READ_ONLY + ("POST",)
+                     if self.path.split("?", 1)[0] == "/login" else _READ_ONLY)
             body = json.dumps({"error": "method not allowed"}).encode()
             self.send_response(405)
-            self.send_header("Allow", ", ".join(_READ_ONLY))
+            self.send_header("Allow", ", ".join(allow))
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -388,8 +409,11 @@ def make_handler(account: str, synthetic: bool):
                 form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"),
                                 keep_blank_values=True)
                 given = (form.get("password") or [""])[0]
-                if auth.check_login(given):
+                outcome = auth.check_login(given)
+                if outcome == "ok":
                     self._redirect("/runs", auth.cookie_header(auth.make_token(time.time())))
+                elif outcome == "busy":
+                    self._redirect("/login?busy=1")
                 else:
                     self._redirect("/login?failed=1")
 
@@ -434,7 +458,7 @@ def create_server(account: str = "main", synthetic: bool = False,
         raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
                          f"this site to the internet on purpose.")
     auth.warn_if_weak()
-    return ThreadingHTTPServer((host, port), make_handler(account, synthetic))
+    return _Server((host, port), make_handler(account, synthetic))
 
 
 def serve(account: str = "main", synthetic: bool = False,

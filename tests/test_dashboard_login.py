@@ -309,3 +309,99 @@ def test_secret_net_does_not_fire_on_login_or_runs(site):
         status, _, body = req(site, "GET", path, headers=h)
         assert status in (200, 303), (path, status)
         assert b"response withheld" not in body
+
+
+# --- fix round 1 -------------------------------------------------------------
+
+def test_a_busy_lock_gives_a_quick_busy_redirect_and_no_cookie(site, monkeypatch):
+    monkeypatch.setattr(auth, "LOCK_WAIT_SECONDS", 0.05)
+    held = threading.Event()
+    release = threading.Event()
+
+    def hold():
+        with auth._CHECK_LOCK:
+            held.set()
+            release.wait(10)
+
+    t = threading.Thread(target=hold)
+    t.start()
+    assert held.wait(5)
+    try:
+        t0 = time.monotonic()
+        status, headers, _ = login(site, PASSWORD)          # the RIGHT password
+        elapsed = time.monotonic() - t0
+    finally:
+        release.set()
+        t.join()
+    assert status == 303 and headers["Location"] == "/login?busy=1"
+    assert "Set-Cookie" not in headers
+    assert elapsed < 2.0, elapsed
+    assert login(site, PASSWORD)[1]["Location"] == "/runs"   # works again once free
+
+
+def test_a_flood_of_wrong_guesses_finishes_in_bounded_time(site, monkeypatch):
+    monkeypatch.setattr(auth, "WRONG_PAUSE_SECONDS", 0.2)
+    monkeypatch.setattr(auth, "LOCK_WAIT_SECONDS", 0.05)
+    n = 12
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(login(site, "nope")[1]["Location"]))
+               for _ in range(n)]
+    t0 = time.monotonic()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    elapsed = time.monotonic() - t0
+    assert len(results) == n
+    assert "/login?busy=1" in results                  # the queue is refused, not held
+    assert elapsed < n * 0.2 * 0.5, elapsed            # serial would be n * 0.2
+
+
+def test_login_page_has_the_busy_message_via_textcontent():
+    src = _static("login.html")
+    assert "Too many sign-in attempts right now — try again in a minute." in src
+    assert "busy" in src and "innerHTML" not in src
+
+
+def test_hidden_pages_are_not_reachable_by_odd_paths(site):
+    h = signed_in(site)
+    for path in ("//login.html", "/./login.html", "/runs.html/", "/login.html",
+                 "/runs.html", "//runs.html", "/./runs.html"):
+        for headers in ({}, h):
+            status, _, body = req(site, "GET", path, headers=headers)
+            assert status == 404 and body == b"not found", (path, status)
+
+
+def test_the_net_catches_a_secret_in_its_json_escaped_form(site, monkeypatch):
+    tricky = 'pa"ss\\wd\nwith-ünï-chars'
+    monkeypatch.setenv("MY_SECRET_THING", tricky)
+    monkeypatch.setitem(LOGS, 1, f"leaked: {tricky} end")
+    h = signed_in(site)
+    status, _, body = req(site, "GET", "/api/runs/1/log", headers=h)
+    assert status == 500 and json.loads(body) == {"error": "response withheld"}
+
+
+def test_runs_carry_a_server_computed_late_flag(site, monkeypatch):
+    rows = [dict(ROWS[0], id=3, delay_minutes=10.0),             # exactly on the bar
+            dict(ROWS[0], id=4, delay_minutes=10.1),
+            dict(ROWS[0], id=5, delay_minutes=99.0, manual=True)]   # manual is never late
+    monkeypatch.setattr(server, "_load_runs", lambda: list(rows))
+    h = signed_in(site)
+    got = json.loads(req(site, "GET", "/api/runs", headers=h)[2])["runs"]
+    assert [r["late"] for r in got] == [False, True, False]
+    assert "LATE_MINUTES" not in _static("runs.html") and "r.late" in _static("runs.html")
+
+
+def test_login_405_allows_post_but_nothing_else_does(site):
+    for method in ("PUT", "DELETE", "PATCH", "OPTIONS", "BREW"):
+        status, headers, _ = req(site, method, "/login")
+        assert status == 405 and headers["Allow"] == "GET, HEAD, POST", method
+        status, headers, _ = req(site, method, "/api/overview")
+        assert status == 405 and headers["Allow"] == "GET, HEAD", method
+    assert not hasattr(server, "_AUTH_PAGES")
+
+
+def test_server_has_a_deep_backlog_and_the_handler_a_timeout(site):
+    assert server.ThreadingHTTPServer.request_queue_size != 128
+    assert type(site).request_queue_size == 128
+    assert server.make_handler("a", True).timeout == 30
