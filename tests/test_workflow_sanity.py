@@ -81,6 +81,11 @@ def test_both_deploy_jobs_share_the_pages_concurrency_group():
         assert "group: github-pages" in _wf(name), name
 
 
+def test_publish_site_joins_the_pages_concurrency_group_without_cancelling():
+    text = _wf("publish-site.yml")
+    assert re.search(r"concurrency:\s*\n\s*group: github-pages\s*\n\s*cancel-in-progress: false", text)
+
+
 def test_no_other_workflow_claims_the_pages_group():
     # locks the audited publisher set: the two book workflows plus
     # publish-site.yml (Railway-era daily rebuild, shares the group on purpose)
