@@ -99,3 +99,69 @@ def test_no_password_means_no_role(role, monkeypatch):
     migrate()
     n = pg_store.shared().execute("SELECT count(*) FROM pg_roles WHERE rolname = %s", (role,)).fetchone()[0]
     assert n == 0
+
+
+def test_web_role_attributes_are_pinned_on_create_and_alter(role, monkeypatch):
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    admin = pg_store.shared()
+    q = ("SELECT rolsuper, rolcreatedb, rolcreaterole, rolcanlogin FROM pg_roles WHERE rolname = %s")
+    migrate()
+    assert admin.execute(q, (role,)).fetchone() == (False, False, False, True)
+    # Someone widened it by hand; the next migrate narrows it again.
+    admin.execute(f'ALTER ROLE "{role}" CREATEDB CREATEROLE')
+    migrate()
+    assert admin.execute(q, (role,)).fetchone() == (False, False, False, True)
+
+
+@pytest.mark.parametrize("bad", ["", "pg_monitor", "pg_anything"])
+def test_refuses_empty_and_reserved_role_names(bad, role, monkeypatch):
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    monkeypatch.setenv("WEB_DB_ROLE", bad)
+    with pytest.raises(ValueError, match="WEB_DB_ROLE"):
+        migrate()
+
+
+def test_refuses_the_workers_own_role(role, monkeypatch):
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    me = pg_store.shared().execute("SELECT current_user").fetchone()[0]
+    monkeypatch.setenv("WEB_DB_ROLE", me)
+    with pytest.raises(ValueError, match="worker itself"):
+        migrate()
+
+
+def test_refuses_an_existing_superuser(role, monkeypatch):
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    admin = pg_store.shared()
+    if not admin.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0]:
+        pytest.skip("test login cannot create a superuser")
+    admin.execute(f'CREATE ROLE "{role}" SUPERUSER')
+    with pytest.raises(ValueError, match="superuser"):
+        migrate()
+    assert admin.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", (role,)).fetchone()[0]
+
+
+def test_refusals_happen_before_any_write(role, monkeypatch):
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    monkeypatch.setenv("WEB_DB_ROLE", "pg_nope")
+    with pytest.raises(ValueError):
+        migrate()
+    assert pg_store.shared().execute(
+        "SELECT count(*) FROM pg_roles WHERE rolname = 'pg_nope'").fetchone()[0] == 0
+
+
+def test_a_failed_grant_leaves_the_previous_privileges_intact(role, pg_url, monkeypatch):
+    """REVOKE and GRANT are one transaction: if it dies midway, web_ro still reads."""
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    migrate()
+    conn = pg_store.shared()
+    real = conn.execute
+
+    def failing(query, *a, **k):
+        if "GRANT SELECT" in (query.as_string(conn) if hasattr(query, "as_string") else str(query)):
+            raise RuntimeError("boom")
+        return real(query, *a, **k)
+    monkeypatch.setattr(conn, "execute", failing)
+    with pytest.raises(RuntimeError):
+        pg_store.migrate(conn)
+    monkeypatch.undo()
+    web(pg_url, role, "pw").execute("SELECT 1 FROM books")

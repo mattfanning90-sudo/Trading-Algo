@@ -88,19 +88,42 @@ def _ensure_web_role(conn: psycopg.Connection, role: str, password: str) -> None
     with ``psycopg.sql`` (Identifier / Literal), which quote them safely:
     https://www.psycopg.org/psycopg3/docs/api/sql.html
     """
+    _refuse_unsafe_role(conn, role)
     name, pw = sql.Identifier(role), sql.Literal(password)
-    try:
-        conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(name, pw))
-    except (psycopg.errors.DuplicateObject, psycopg.errors.UniqueViolation):
-        # Already there, or another migrate won the race: rotate the password.
-        conn.execute(sql.SQL("ALTER ROLE {} LOGIN PASSWORD {}").format(name, pw))
-    schema = conn.execute("SELECT current_schema()").fetchone()[0]
-    tables = sql.SQL(", ").join(sql.Identifier(schema, t) for t in _WEB_TABLES)
-    # Revoke first so the grants are exactly these and nothing left over.
-    conn.execute(sql.SQL("REVOKE ALL ON TABLE {} FROM {}").format(tables, name))
-    conn.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM {}").format(sql.Identifier(schema), name))
-    conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), name))
-    conn.execute(sql.SQL("GRANT SELECT ON TABLE {} TO {}").format(tables, name))
+    # Attributes are pinned on create AND alter so the login can never be more
+    # than a plain reader: https://www.postgresql.org/docs/16/sql-createrole.html
+    attrs = sql.SQL("LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(pw)
+    # One transaction (autocommit connection: transaction() issues BEGIN), so the
+    # website's login never sits between REVOKE and GRANT with no privileges:
+    # https://www.psycopg.org/psycopg3/docs/basic/transactions.html
+    with conn.transaction():
+        try:
+            with conn.transaction():   # a savepoint: a failed CREATE must not abort the outer one
+                conn.execute(sql.SQL("CREATE ROLE {} {}").format(name, attrs))
+        except (psycopg.errors.DuplicateObject, psycopg.errors.UniqueViolation):
+            # Already there, or another migrate won the race: rotate the password.
+            conn.execute(sql.SQL("ALTER ROLE {} {}").format(name, attrs))
+        schema = conn.execute("SELECT current_schema()").fetchone()[0]
+        tables = sql.SQL(", ").join(sql.Identifier(schema, t) for t in _WEB_TABLES)
+        # Revoke first so the grants are exactly these and nothing left over.
+        conn.execute(sql.SQL("REVOKE ALL ON TABLE {} FROM {}").format(tables, name))
+        conn.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM {}").format(sql.Identifier(schema), name))
+        conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), name))
+        conn.execute(sql.SQL("GRANT SELECT ON TABLE {} TO {}").format(tables, name))
+
+
+def _refuse_unsafe_role(conn: psycopg.Connection, role: str) -> None:
+    """Raise ValueError (before any write) for a name this must never alter."""
+    if not role:
+        raise ValueError("WEB_DB_ROLE is empty; give the website's read-only login a name")
+    if role.startswith("pg_"):
+        raise ValueError(f"WEB_DB_ROLE {role!r} starts with pg_, which Postgres reserves for built-in roles")
+    if conn.execute("SELECT current_user").fetchone()[0] == role:
+        raise ValueError(f"WEB_DB_ROLE {role!r} is the role the worker itself logs in as; "
+                         "choose a separate name for the read-only website login")
+    row = conn.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+    if row and row[0]:
+        raise ValueError(f"WEB_DB_ROLE {role!r} is an existing superuser; refusing to alter it")
 
 
 def book_load(conn: psycopg.Connection, store: str, account: str) -> dict | None:
