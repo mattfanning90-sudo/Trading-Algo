@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import html as _html
 import json
 import os
 import re
 
+from .. import books
 from . import api, backtest_store, fx_api, meta, overview, registry, swarm
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -163,9 +165,47 @@ def export(account: str, synthetic: bool, out_path: str) -> str:
     return out_path
 
 
+def data_as_of() -> str | None:
+    """Newest ``equity_history`` date (YYYY-MM-DD) across every book, or None.
+
+    Equity rows are ``[YYYY-MM-DD, value]``; FX rows use the same shape but an
+    intraday bar's stamp is ``YYYY-MM-DD HH:MM``, so the stamp is cut to its date.
+    Books with no/odd history are skipped.
+    """
+    newest: str | None = None
+    for kind in books.KINDS:
+        for name in books.names(kind):
+            book = books.peek(kind, name) or {}
+            history = book.get("equity_history")
+            if not isinstance(history, list):
+                continue
+            for row in history:
+                stamp = row[0] if isinstance(row, (list, tuple)) and row else None
+                day = stamp[:10] if isinstance(stamp, str) else ""
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and (newest is None or day > newest):
+                    newest = day
+    return newest
+
+
+def freshness_banner() -> str:
+    """The landing page's data-age line (+ optional live-site link)."""
+    as_of = data_as_of()
+    text = (f"Data as of {as_of} (UTC). Updated once a day." if as_of
+            else "No data yet.")
+    parts = [_html.escape(text)]
+    url = os.environ.get("LIVE_SITE_URL", "").strip()
+    if url.startswith("https://"):
+        u = _html.escape(url, quote=True)
+        parts.append(f'Live version: <a href="{u}">{u}</a>')
+    return ('<div id="data-age" style="position:fixed;left:10px;bottom:6px;'
+            'font:11px ui-monospace,Menlo,monospace;color:#61805f">'
+            + " · ".join(parts) + "</div>")
+
+
 def export_site(synthetic: bool, out_path: str) -> str:
     payloads = build_payloads_site(synthetic)
     html = render_html(payloads, None)
+    html = html.replace("</body>", freshness_banner() + "\n</body>", 1)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html)
     return out_path

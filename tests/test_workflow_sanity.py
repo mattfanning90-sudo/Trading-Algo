@@ -82,9 +82,10 @@ def test_both_deploy_jobs_share_the_pages_concurrency_group():
 
 
 def test_no_other_workflow_claims_the_pages_group():
-    # locks the audited two-publisher set
+    # locks the audited publisher set: the two book workflows plus
+    # publish-site.yml (Railway-era daily rebuild, shares the group on purpose)
     for name, text in _all_workflows().items():
-        if name not in SITE_WORKFLOWS:
+        if name not in SITE_WORKFLOWS and name != "publish-site.yml":
             assert "group: github-pages" not in text, name
 
 
