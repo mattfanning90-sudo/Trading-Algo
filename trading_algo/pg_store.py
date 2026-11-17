@@ -35,11 +35,22 @@ _shared: psycopg.Connection | None = None
 _shared_lock = threading.Lock()   # the site is multi-threaded: one first connection
 
 
+TCP_PARAMS = {"keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10,
+              "keepalives_count": 3, "tcp_user_timeout": 60000}
+
+
 def connect(url: str | None = None) -> psycopg.Connection:
     """Open a new autocommit connection; ``url`` defaults to ``$DATABASE_URL``."""
     # connect_timeout (libpq, seconds): never hang a request on an unreachable host.
+    # TCP keepalives + tcp_user_timeout (ms): a silently dead peer (the usual
+    # failure behind a cloud proxy) is noticed in ~60 s, not after the OS default
+    # of hours. Passed as kwargs, which psycopg merges over the conninfo, so they
+    # sit alongside whatever the URL already carries (e.g. the worker's
+    # server-side ``options``):
+    # https://www.postgresql.org/docs/16/libpq-connect.html#LIBPQ-PARAMKEYWORDS
+    # https://www.psycopg.org/psycopg3/docs/api/connections.html#psycopg.Connection.connect
     return psycopg.connect(url or os.environ["DATABASE_URL"], autocommit=True,
-                           connect_timeout=10)
+                           connect_timeout=10, **TCP_PARAMS)
 
 
 def shared() -> psycopg.Connection:

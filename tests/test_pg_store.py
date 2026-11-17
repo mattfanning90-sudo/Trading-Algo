@@ -188,3 +188,25 @@ def test_claim_run_recognises_its_own_token_but_not_a_stranger(pg_backend):
     assert pg_store.claim_run(conn, "fx", slot, False, "other") is None    # genuine duplicate
     pg_store.finish_run(conn, rid, "ok", None, "done")
     assert pg_store.claim_run(conn, "fx", slot, False, "tok") is None      # finished: not a retry
+
+
+def test_every_connection_has_tcp_keepalives_and_a_user_timeout(pg_backend):
+    conn = pg_store.connect()
+    try:
+        got = conn.info.get_parameters()
+        assert {k: got.get(k) for k in ("keepalives", "keepalives_idle", "keepalives_interval",
+                                        "keepalives_count", "tcp_user_timeout", "connect_timeout")} == {
+            "keepalives": "1", "keepalives_idle": "30", "keepalives_interval": "10",
+            "keepalives_count": "3", "tcp_user_timeout": "60000", "connect_timeout": "10"}
+    finally:
+        conn.close()
+
+
+def test_the_leader_connection_keeps_its_server_side_options(pg_backend, monkeypatch):
+    from trading_algo.worker import __main__ as worker
+    conn = pg_store.connect(worker._leader_url())
+    try:
+        assert conn.execute("SHOW tcp_keepalives_idle").fetchone()[0] == "30"
+        assert conn.info.get_parameters()["tcp_user_timeout"] == "60000"
+    finally:
+        conn.close()
