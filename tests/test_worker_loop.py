@@ -312,6 +312,32 @@ def test_sigterm_handler_is_restored_after_main(pg_backend, clock, calls, sent):
     assert signal.getsignal(signal.SIGTERM) is before
 
 
+def test_the_loop_logs_leadership_and_what_is_next(pg_backend, clock, calls, sent, capsys, monkeypatch):
+    monkeypatch.delenv("WORKER_MODE", raising=False)
+    clock(MON_2100)
+    loop.main(["--max-iter", "1"])
+    out = capsys.readouterr().out
+    assert "[worker] leader acquired; mode=trial; jobs=equity,fx\n" in out
+    assert "[worker] next: equity at 2026-11-16 21:30 UTC\n" in out
+    assert "is not 'trial' or 'live'" not in out
+
+
+def test_an_unrecognised_worker_mode_is_warned_about_once(pg_backend, clock, calls, sent, capsys, monkeypatch):
+    monkeypatch.setenv("WORKER_MODE", "Live")
+    clock(SAT_NOON)
+    loop.main(["--max-iter", "0"])
+    out = capsys.readouterr().out
+    assert out.count("WORKER_MODE=Live is not 'trial' or 'live' \u2014 running in trial mode") == 1
+
+
+def test_valid_worker_modes_are_not_warned_about(pg_backend, clock, calls, sent, capsys, monkeypatch):
+    for value in ("trial", "live"):
+        monkeypatch.setenv("WORKER_MODE", value)
+        clock(SAT_NOON)
+        loop.main(["--max-iter", "0"])
+    assert "is not 'trial' or 'live'" not in capsys.readouterr().out
+
+
 # --- manual run -----------------------------------------------------------
 
 def test_manual_run_uses_the_current_minute_and_manual_flag(pg_backend, clock, monkeypatch, capsys):

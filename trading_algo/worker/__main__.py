@@ -285,6 +285,7 @@ def _loop(max_iter: int | None) -> int:
     try:
         started = _now()
         jobs = active_jobs()
+        _log(f"leader acquired; mode={mode()}; jobs={','.join(jobs)}")
         try:
             _announce_abandoned()
             catchups = due_catchups(started, last_slots(pg_store.shared()), jobs)
@@ -302,6 +303,7 @@ def _loop(max_iter: int | None) -> int:
         cursor, done = started, 0   # a slot that passes during a long job is still run, late
         while not _stopping() and (max_iter is None or done < max_iter):
             when, names = next_due(cursor, jobs)
+            _log(f"next: {','.join(names)} at {when.astimezone(UTC):%Y-%m-%d %H:%M} UTC")
             if not _sleep_until(when, leader, names):
                 return 1
             if _stopping():
@@ -346,6 +348,9 @@ def main(argv: list[str] | None = None) -> int:
     global _signum, _logged_signal
     _signum, _logged_signal = None, False
     previous = {s: signal.signal(s, _on_signal) for s in (signal.SIGTERM, signal.SIGINT)}
+    raw = os.environ.get("WORKER_MODE")
+    if raw is not None and raw not in ("trial", "live"):
+        _log(f"WORKER_MODE={raw} is not 'trial' or 'live' — running in trial mode")
     try:
         return _loop(args.max_iter)
     finally:
