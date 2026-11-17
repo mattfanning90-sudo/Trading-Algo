@@ -9,6 +9,7 @@ from trading_algo.worker import jobs, schedule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "workflows_2026-11-14"
 P = ("python", "-m")
+PRUNE = ("find", "trading_algo/forex/.cache", "-mtime", "+7", "-delete")
 
 
 def _argvs(name):
@@ -43,13 +44,14 @@ def test_equity():
 def test_fx():
     steps = jobs.build_jobs("python")["fx"].steps
     assert [s.argv for s in steps] == [
+        PRUNE,
         P + ("trading_algo.forex.paper", "--init"),
         ("rm", "-rf", "trading_algo/forex/models"),
         P + ("trading_algo.forex.train", "--seeds", "2", "--no-ml", "--models-dir", "trading_algo/forex/models"),
         P + ("trading_algo.forex.engine", "--once", "--champions", "--ml"),
         *[P + ("trading_algo.forex.run_backtest", "--account", a) for a in ("matt", "partner", "multiasset", "daytrader")],
     ]
-    assert [s.best_effort for s in steps] == [False, False, True, False, True, True, True, True]
+    assert [s.best_effort for s in steps] == [True, False, False, True, False, True, True, True, True]
     assert all(s.when is None and s.fallback is None for s in steps)
 
 
@@ -60,6 +62,7 @@ def _full(name):
 
 def test_daytrader():
     assert _full("daytrader") == [
+        (PRUNE, None, True, None),
         (P + ("trading_algo.forex.paper", "--init"), None, False, None),
         (P + ("trading_algo.forex.engine", "--once", "--account", "daytrader"), None, False, None),
     ]
@@ -67,6 +70,7 @@ def test_daytrader():
 
 def test_swarm():
     assert _full("swarm") == [
+        (PRUNE, None, True, None),
         (P + ("trading_algo.forex.paper", "--init"), None, False, None),
         (P + ("trading_algo.forex.evolve", "--all", "--generations", "12", "--pop", "40"), None, False, None),
         (P + ("trading_algo.forex.champions", "--all"), None, False, None),
@@ -155,3 +159,9 @@ def test_predicates_use_account_exists(monkeypatch):
     assert jobs.PREDICATES["equity_exists"]("full") is True
     assert jobs.PREDICATES["equity_missing"]("full") is False
     assert jobs.PREDICATES["equity_missing"]("small") is True
+
+
+def test_fx_jobs_start_with_a_best_effort_cache_prune():
+    for name in ("fx", "daytrader", "swarm"):
+        first = jobs.build_jobs("python")[name].steps[0]
+        assert first.argv == PRUNE and first.best_effort is True, name

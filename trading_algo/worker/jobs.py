@@ -13,6 +13,11 @@ and ``--models-dir trading_algo/forex/models`` are relative to the cwd, which mu
 be the repo root that ``trading_algo`` is imported from (the engine reads
 ``dirname(fx_book.__file__)/models``). The runner defaults cwd to that root.
 
+One deliberate addition vs the workflows: the fx, daytrader and swarm jobs begin
+with a best-effort ``find trading_algo/forex/.cache -mtime +7 -delete``. On GitHub
+``scripts/build_site.sh`` pruned FX price data older than 7 days; the worker never
+runs build_site, so without this the cache would grow and go stale unbounded.
+
 The runner (not this module) applies bash ``-e`` semantics: a failing step stops
 the job unless ``best_effort``; ``fallback`` runs when the step fails.
 """
@@ -65,6 +70,10 @@ SWARM_GENERATIONS, SWARM_POP = 12, 40
 REPORT_ACCOUNTS = ("full", "small", "ultra", "experimental")
 REPORTS = ("tca", "attribution", "reconcile", "promotion")
 
+# Restores GitHub's <= 7-day FX price-data age (see module docstring).
+PRUNE_FX_CACHE = Step(("find", "trading_algo/forex/.cache", "-mtime", "+7", "-delete"),
+                      best_effort=True)
+
 MODELS_DIR = "trading_algo/forex/models"
 REPORT_DIR = "/tmp/reports"
 
@@ -84,6 +93,7 @@ def build_jobs(python: str = sys.executable) -> dict[str, Job]:
         equity.append(Step(m("engine", "--once", "--account", name)))
 
     fx = [
+        PRUNE_FX_CACHE,
         Step(m("forex.paper", "--init")),
         Step(("rm", "-rf", MODELS_DIR)),  # design 5.3: no carried-over models
         Step(m("forex.train", "--seeds", "2", "--no-ml", "--models-dir", MODELS_DIR),
@@ -110,10 +120,12 @@ def build_jobs(python: str = sys.executable) -> dict[str, Job]:
         "equity": Job("equity", tuple(equity), audit=True),
         "fx": Job("fx", tuple(fx), audit=True),
         "daytrader": Job("daytrader", (
+            PRUNE_FX_CACHE,
             Step(m("forex.paper", "--init")),
             Step(m("forex.engine", "--once", "--account", "daytrader")),
         ), audit=True),
         "swarm": Job("swarm", (
+            PRUNE_FX_CACHE,
             Step(m("forex.paper", "--init")),
             Step(m("forex.evolve", "--all", "--generations", str(SWARM_GENERATIONS),
                    "--pop", str(SWARM_POP))),
