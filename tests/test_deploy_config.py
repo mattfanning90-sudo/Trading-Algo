@@ -46,7 +46,7 @@ def test_railway_project_file():
     assert 'start: "python -m trading_algo.worker"' in t
     assert 'healthcheck: "/healthz"' in t
     assert "db.env.DATABASE_URL" in t
-    assert 'WORKER_MODE: "trial"' in t
+    assert 'WORKER_MODE: "trial"' not in t       # dashboard-owned, see the Task 18 note
 
 
 def test_railway_file_has_no_secret_literals():
@@ -55,8 +55,9 @@ def test_railway_file_has_no_secret_literals():
     assert "password=" not in low and "postgres://" not in low and "postgresql://" not in low
     for name in ("WEB_DB_PASSWORD", "TIINGO_API_SECRET", "SESSION_SECRET", "SITE_PASSWORD"):
         assert f"{name}: preserve()" in t, name
-    for name in ("ALERT_WEBHOOK_URL", "GITHUB_TOKEN"):
-        assert f"{name}:" not in t
+    worker = t[t.index('service("worker"'):]
+    for name in ("WORKER_MODE", "GITHUB_TOKEN", "ALERT_WEBHOOK_URL"):
+        assert f"{name}: preserve()" in worker, name
 
 
 def test_no_legacy_railway_config_files():

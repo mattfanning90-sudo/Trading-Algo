@@ -16,7 +16,10 @@
 //   - Web DATABASE_URL: the docs show no way to compose a reference string, so
 //     it is preserve(). Set it to the read-only role:
 //     user web_ro, password = the worker's WEB_DB_PASSWORD, private host/port/db of Postgres
-//   - Not declared during the trial: ALERT_WEBHOOK_URL, GITHUB_TOKEN
+//   - Worker WORKER_MODE, GITHUB_TOKEN and ALERT_WEBHOOK_URL are dashboard-owned,
+//     so they are preserve(): Task 18 sets WORKER_MODE=trial in the dashboard
+//     (preserve() never overwrites it from this file), and sets the other two
+//     only when the worker is meant to commit state / send alerts
 import { defineRailway, postgres, preserve, project, service } from "railway/iac";
 
 export default defineRailway(() => {
@@ -37,7 +40,9 @@ export default defineRailway(() => {
     start: "python -m trading_algo.worker",
     env: {
       DATABASE_URL: db.env.DATABASE_URL,
-      WORKER_MODE: "trial",
+      WORKER_MODE: preserve(),
+      GITHUB_TOKEN: preserve(),
+      ALERT_WEBHOOK_URL: preserve(),
       WEB_DB_PASSWORD: preserve(),
       TIINGO_API_SECRET: preserve(),
     },
