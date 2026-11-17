@@ -175,7 +175,7 @@ def test_only_one_leader(pg_backend):
 - [ ] **Step 2: Start local Postgres and confirm the tests fail.** `scripts/pg_test_env.sh` runs `initdb` into `${TMPDIR}/trading-algo-pg` if it's missing, starts it on port 54329 with `pg_ctl`, and prints `export TEST_DATABASE_URL=postgresql://postgres@localhost:54329/postgres`. Then run: `pip install "psycopg[binary]>=3.2" && eval "$(bash scripts/pg_test_env.sh)" && pytest tests/test_pg_store.py -v`. Expected: FAIL with `ModuleNotFoundError: trading_algo.pg_store`.
 - [ ] **Step 3: Implement `pg_store.py`** with the interfaces above. Save with `INSERT ... ON CONFLICT (store, account) DO UPDATE SET state = excluded.state, updated_at = now()`, passing the payload as text cast `%s::json`. Psycopg's default loader parses `json` columns into dicts that keep their key order.
 - [ ] **Step 4: Run the tests.** `pytest tests/test_pg_store.py -v` → all PASS. Then `env -u TEST_DATABASE_URL pytest -q tests/test_pg_store.py` → all SKIPPED (no Postgres is fine).
-- [ ] **Step 5: Add Postgres to CI.** In `ci.yml`'s test job, add a `services.postgres` entry: image `postgres:16`, env `POSTGRES_PASSWORD: postgres`, port `5432:5432`, health check `pg_isready`. Add job env `TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres`.
+- [ ] **Step 5: Add Postgres to CI.** In `ci.yml`'s test job, add a `services.postgres` entry: image `postgres:16`, env `POSTGRES_PASSWORD: postgres`, port `5432:5432`, health check `pg_isready`. Add job env `TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres`. <!-- pragma: allowlist secret -->
 - [ ] **Step 6: Run the full suite.** `pytest -q` → passes with no new failures. Note the baseline pass count in the commit message.
 - [ ] **Step 7: Commit.** `git add trading_algo/pg_store.py scripts/pg_test_env.sh tests/test_pg_store.py tests/conftest.py requirements.txt .github/workflows/ci.yml && git commit -m "feat(storage): Postgres store module and test harness"`
 
@@ -727,7 +727,7 @@ def test_simultaneous_first_visits_download_once(monkeypatch): ...  # 5 threads,
 def test_a_failed_download_is_not_cached(monkeypatch): ...
 def test_classic_view_goes_through_the_cache(site, monkeypatch): ...   # 10 GETs of the equity account route → latest_region_data called once per region
 def test_no_secret_in_any_response(site, monkeypatch):
-    monkeypatch.setenv("GITHUB_TOKEN", "ghp_" + "x" * 30); monkeypatch.setenv("DATABASE_URL", "postgresql://u:supersecretpw@h/db")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_" + "x" * 30); monkeypatch.setenv("DATABASE_URL", "postgresql://u:supersecretpw@h/db")  # pragma: allowlist secret
     for path in ("/", "/api/overview", "/api/meta", "/api/account/FULL", "/healthz"):
         body = get(site, path).read().decode()
         assert "ghp_" not in body and "supersecretpw" not in body

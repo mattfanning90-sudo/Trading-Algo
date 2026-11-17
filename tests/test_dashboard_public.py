@@ -58,7 +58,7 @@ def test_every_page_is_open(site):
 
 
 def test_healthz_is_ok_without_db_or_data(site, monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")  # pragma: allowlist secret
     def boom(*a, **k):
         raise RuntimeError("must not be touched")
     monkeypatch.setattr(pt, "latest_region_data", boom)
@@ -243,7 +243,7 @@ def test_shared_creates_one_connection_under_threads(monkeypatch):
 def test_a_db_blip_is_retried_once(site, monkeypatch):
     psycopg = pytest.importorskip("psycopg")
     from trading_algo import pg_store
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")  # pragma: allowlist secret
     resets, calls = [], []
     monkeypatch.setattr(pg_store, "reset_shared", lambda *a: resets.append(1))
 
@@ -261,7 +261,7 @@ def test_a_db_blip_is_retried_once(site, monkeypatch):
 def test_a_persistent_db_outage_is_a_clean_503(site, monkeypatch):
     psycopg = pytest.importorskip("psycopg")
     from trading_algo import pg_store
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:pw@127.0.0.1:1/none")  # pragma: allowlist secret
     monkeypatch.setattr(pg_store, "reset_shared", lambda *a: None)
 
     def down(hints):

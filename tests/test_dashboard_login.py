@@ -14,8 +14,8 @@ import pytest
 import trading_algo.paper_trade as pt
 from trading_algo.dashboard import auth, price_cache, server
 
-PASSWORD = "correct-horse-battery-staple"      # 28 chars
-SECRET = "session-signing-key-for-tests"
+PASSWORD = "correct-horse-battery-staple"      # 28 chars  # pragma: allowlist secret
+SECRET = "session-signing-key-for-tests"  # pragma: allowlist secret
 T0 = datetime(2026, 11, 17, 0, 7, tzinfo=UTC)
 ROWS = [
     {"id": 2, "job": "daytrader", "slot": T0, "started_at": T0, "finished_at": T0,
@@ -258,7 +258,7 @@ def test_login_refuses_chunked_and_missing_length(site):
 
 
 def test_login_never_echoes_the_submitted_value(site):
-    secret_try = "echo-canary-value-12345"
+    secret_try = "echo-canary-value-12345"  # pragma: allowlist secret
     for pw in (secret_try, PASSWORD):
         status, headers, body = login(site, pw)
         assert secret_try.encode() not in body
