@@ -205,6 +205,23 @@ def test_failed_import_leaves_postgres_unchanged(pg_backend, tmp_path, replace):
     assert _pg_snapshot() == before
 
 
+def test_import_writes_books_on_its_own_connection_not_shared(pg_backend, tmp_path, monkeypatch):
+    from trading_algo import pg_store
+    conn = pg_store.shared()
+    calls = []
+
+    def broken():
+        calls.append(1)
+        if len(calls) > 1:   # import_dir takes its one connection, then must never ask again
+            raise AssertionError("import_dir went back to shared() for a write")
+        return conn
+    monkeypatch.setattr(pg_store, "shared", broken)
+    src = _make_src(tmp_path / "src")
+    out = state_io.import_dir(str(src))
+    assert out["books"] >= 1 and len(calls) == 1
+    assert pg_store.book_load(conn, "paper_books.db", "full") is not None
+
+
 def test_ignores_subdirs_locks_jsonl_and_job_runs(pg_backend, tmp_path):
     from trading_algo import pg_store
     src = _make_src(tmp_path / "src")

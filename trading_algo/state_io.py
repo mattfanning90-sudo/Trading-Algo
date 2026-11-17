@@ -109,7 +109,10 @@ def import_dir(src: str, *, replace: bool = False, git_owned_only: bool = False)
                 for account in _accounts(src, store, prefix):
                     state = _load_book(src, store, prefix, account)
                     if state is not None:
-                        storage.db_save(store, account, state)
+                        # On the transaction's own connection, never via shared():
+                        # a reset of shared() mid-import must not let a write escape.
+                        pg_store.book_save(conn, store, account,
+                                           json.dumps(state, indent=2, allow_nan=False))
                         books += 1
         for name in _doc_names(src):
             owner = storage.doc_owner(name)
