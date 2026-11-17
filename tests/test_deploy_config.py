@@ -14,7 +14,9 @@ def _read(rel: str) -> str:
 def test_dockerignore_excludes_state_and_bulk():
     lines = {ln.strip() for ln in _read(".dockerignore").splitlines()}
     for want in ("state/", ".git/", ".claude/", "outputs/", "obsidian/", "public/",
-                 "**/__pycache__/", "**/.cache/", ".venv/", ".superpowers/"):
+                 "**/__pycache__/", "**/.cache/", ".venv/", ".superpowers/",
+                 ".env", ".env.*", ".hypothesis/", ".mypy_cache/", ".pytest_cache/",
+                 ".ruff_cache/", "/*.csv", "docs/superpowers/"):
         assert want in lines, want
 
 
