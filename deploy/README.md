@@ -95,8 +95,28 @@ Checks:
 - `/api/overview` returns 200, and a POST to it returns 405.
 - `/api/runs` returns 401 until you sign in.
 
+### Done 2026-12-06 (Sunday, 11:00–11:10 UTC)
+
+- **Worker** redeployed with tini; `/proc/1/comm` reads `tini`; logs show the old worker exit on its
+  stop signal and the new one take the lock: "leader acquired; mode=trial", "next: daytrader at
+  2026-12-07 00:07 UTC".
+- **Books seeded** with the plain `gitsync bootstrap` (no `--replace`: the three tables held 0 rows,
+  checked first, so there was nothing to back up or empty). Loaded `{'books': 8, 'docs': 14}` from
+  `main` at commit `5adfda6` (2026-12-05 04:10 UTC). An export of the database compared identical
+  to that commit's `state/` (`state_io compare`, exit 0).
+- **Website** at **https://web-production-67da38ef.up.railway.app**; `/proc/1/comm` reads `tini`.
+  `/healthz` → `ok`; `/` and `/api/overview` → 200 with all 8 books; POST or DELETE → 405;
+  `/api/runs` → 401; `/runs` → 303 to the sign-in page; `/login.html` and `/runs.html` → 404.
+  Signing in with `SITE_PASSWORD` → 303 to `/runs` and `/api/runs` → 200; a wrong password →
+  `/login?failed=1`.
+- **Full test suite** on this branch (Postgres): 1873 passed, 1 expected failure, no skips.
+
+The trial starts with the first scheduled job, the daytrader at **2026-12-07 00:07 UTC** (11:07
+Monday, Sydney). GitHub Actions keeps running the real books throughout, so the trial books on
+Railway are a parallel copy: what they do changes nothing on GitHub.
+
 Each morning (Sydney time) during the trial:
-`railway ssh --service worker -- python -m trading_algo.worker.history --since <trial start date>`.
+`railway ssh --service worker -- python -m trading_algo.worker.history --since 2026-12-07`.
 
 ## Safety rules (from the build's reviews)
 
