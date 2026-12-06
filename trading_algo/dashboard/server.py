@@ -1,9 +1,13 @@
 """Zero-dependency dashboard web server (Python stdlib only).
 
 Serves the terminal SPA at / and the live data under /api/*. No Flask/FastAPI —
-keeps the project's "no heavy frameworks" rule and runs fully offline.
+keeps the project's "no heavy frameworks" rule and runs fully offline. As the
+website (``site=True``, `website.py`) it serves the home screen at / instead and
+the terminal at /classic.
 
 Routes
+    /api/home               the home screen (only when a builder is wired)
+    /api/summary|positions|marks/<KEY>   the book screens (only when wired)
     /api/state              legacy: snapshot of the server's bound account
     /api/meta               config: accounts, strategy params, fees, schedule
     /api/overview           all paper books rolled up (offline-safe)
@@ -161,7 +165,7 @@ class _Server(ThreadingHTTPServer):
     request_queue_size = 128
 
 
-def make_handler(account: str, synthetic: bool, home=None, books=None):
+def make_handler(account: str, synthetic: bool, home=None, books=None, site: bool = False):
     regime_hints: dict[str, str] = {}      # account -> chip, shared across requests
 
     class Handler(BaseHTTPRequestHandler):
@@ -254,6 +258,14 @@ def make_handler(account: str, synthetic: bool, home=None, books=None):
                         self._json(404, {"error": "no such run"})
                     else:
                         self._json(200, {"log": log})
+                elif path == "/api/home":
+                    if home is None:
+                        self._json(404, {"error": "home screen not enabled"})
+                    else:
+                        query = parse_qs(urlsplit(self.path).query)
+                        self._json(200, home(sync_now=query.get("sync") == ["1"]))
+                elif path.startswith(("/api/summary/", "/api/positions/", "/api/marks/")):
+                    self._book_api(path)
                 elif path == "/api/state":
                     self._json(200, self._equity(account))
                 elif path == "/api/meta":
@@ -320,15 +332,8 @@ def make_handler(account: str, synthetic: bool, home=None, books=None):
                 self._json(404, {"error": "book screens not enabled"})
                 return
             what, _, key = path[len("/api/"):].partition("/")
-            key = unquote(key)
-            try:
-                out = {"summary": books.summary, "positions": books.positions,
-                       "marks": books.marks}[what](key)
-            except Exception as exc:  # surface server-side, never leak
-                print(f"[dashboard] error building {what} for {key!r}: {exc!r}", file=sys.stderr)
-                traceback.print_exc()
-                self._json(500, {"error": "internal server error"})
-                return
+            out = {"summary": books.summary, "positions": books.positions,
+                   "marks": books.marks}[what](unquote(key))
             if out is None:
                 self._json(404, {"error": "no such book"})
             else:
@@ -336,23 +341,6 @@ def make_handler(account: str, synthetic: bool, home=None, books=None):
 
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
-            if path == "/api/home":
-                if home is None:
-                    self._json(404, {"error": "home screen not enabled"})
-                    return
-                query = parse_qs(urlsplit(self.path).query)
-                try:
-                    self._json(200, home(sync_now=query.get("sync") == ["1"]))
-                except Exception as exc:  # surface server-side, never leak
-                    print(f"[dashboard] error building home: {exc!r}", file=sys.stderr)
-                    traceback.print_exc()
-                    self._json(500, {"error": "internal server error"})
-                return
-
-            if path.startswith(("/api/summary/", "/api/positions/", "/api/marks/")):
-                self._book_api(path)
-                return
-
             if path == "/healthz":     # liveness only: no database, no market data
                 self._send(200, b"ok", "text/plain; charset=utf-8")
                 return
@@ -377,9 +365,14 @@ def make_handler(account: str, synthetic: bool, home=None, books=None):
                 self._api(path)
                 return
 
-            # static files (path-traversal safe)
-            self._static("index.html" if path in ("/", "")
-                         else "home.html" if path == "/home" else path.lstrip("/"))
+            # static files (path-traversal safe). The website lands on the home
+            # screen and keeps the terminal at /classic.
+            if path in ("/", ""):
+                self._static("home.html" if site else "index.html")
+            elif site and path == "/classic":
+                self._static("index.html")
+            else:
+                self._static("home.html" if path == "/home" else path.lstrip("/"))
 
         def _static(self, rel: str, private_ok: bool = False) -> None:
             full = os.path.normpath(os.path.join(STATIC_DIR, rel))
@@ -485,23 +478,27 @@ def make_handler(account: str, synthetic: bool, home=None, books=None):
 
 def create_server(account: str = "main", synthetic: bool = False,
                   host: str = "127.0.0.1", port: int = 8787,
-                  public: bool = False, home=None, books=None) -> ThreadingHTTPServer:
+                  public: bool = False, home=None, books=None,
+                  site: bool = False) -> ThreadingHTTPServer:
     """Bind and return a (not-yet-serving) server. Pass port=0 for an OS-assigned
     free port (read it back from `.server_address[1]`). Used by the desktop app,
     which serves it on a background thread. A non-loopback host is refused unless
     ``public`` is set, so no caller can expose the site by accident. `home`, if
-    given, is the Mac home screen's payload builder, served at /api/home. `books`,
-    if given, serves the book screens' /api/summary, /api/positions and /api/marks."""
+    given, is the home screen's payload builder, served at /api/home. `books`,
+    if given, serves the book screens' /api/summary, /api/positions and /api/marks.
+    `site` (the website, see `website.py`) serves the home screen at / and the
+    terminal at /classic."""
     if not _is_loopback(host) and not public:
         raise SystemExit(f"Refusing to start on {host}: pass --public to serve "
                          f"this site to the internet on purpose.")
     auth.warn_if_weak()
-    return _Server((host, port), make_handler(account, synthetic, home, books))
+    return _Server((host, port), make_handler(account, synthetic, home, books, site))
 
 
 def serve(account: str = "main", synthetic: bool = False,
-          host: str = "127.0.0.1", port: int = 8787, public: bool = False) -> None:
-    httpd = create_server(account, synthetic, host, port, public)
+          host: str = "127.0.0.1", port: int = 8787, public: bool = False,
+          home=None, books=None, site: bool = False) -> None:
+    httpd = create_server(account, synthetic, host, port, public, home, books, site)
     mode = "synthetic" if synthetic else "live"
     print(f"📊 Dashboard for account '{account}' ({mode}) → http://{host}:{port}")
     print("   Ctrl-C to stop.")

@@ -34,7 +34,7 @@ def test_dockerfile_shape():
 
 def test_start_web_script():
     s = _read("deploy/start-web.sh")
-    assert ('exec python -m trading_algo.dashboard --account full --public '
+    assert ('exec python -m trading_algo.dashboard --site --account full --public '
             '--host 0.0.0.0 --port "${PORT:?PORT not set}"') in s
 
 

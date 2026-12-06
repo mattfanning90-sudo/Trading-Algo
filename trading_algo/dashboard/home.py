@@ -1,11 +1,12 @@
-"""The Mac home screen's one API: "am I up, and is anything wrong?".
+"""The home screen's one API (Mac app and website): "am I up, and is anything wrong?".
 
 Every figure is read from an existing source rather than recomputed: totals
 and each book's fall from its stored peak (the breaker's own figure) come from
-`overview`, problems come from `verify`, job health from
-`trading_algo.home.jobs`. What this module adds is only (a) the change between
-two saved equity marks over a period and (b) the rules for what deserves
-attention. No drawdown, Sharpe or annualisation is computed here
+`overview`, problems come from `verify`, job health from the caller
+(`trading_algo.home.jobs` on the Mac, `job_runs` on the website). What this
+module adds is only (a) the change between two saved equity marks over a period
+and (b) the rules for what deserves attention. No drawdown, Sharpe or
+annualisation is computed here
 (tests/test_metrics_single_source.py).
 """
 from __future__ import annotations
@@ -221,8 +222,11 @@ def build_home(*, jobs: list[dict], seen_path, session_start: str, first_run: bo
                        "books": len(members),
                        "periods": {p: _aggregate(members, p) for p in PERIODS},
                        "series": _pnl_series(members)})
-    findings = seen.classify(_findings(books, now), path=seen_path,
-                             session_start=session_start, first_run=first_run, now=now)
+    found = _findings(books, now)
+    # seen_path None (the website, design 5.4): remember nothing, mark nothing new.
+    findings = ([dict(f, new=False) for f in found] if seen_path is None
+                else seen.classify(found, path=seen_path, session_start=session_start,
+                                   first_run=first_run, now=now))
     att = attention(books, findings, jobs)
     for b in books:
         del b["_marks"]

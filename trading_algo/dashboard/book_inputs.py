@@ -5,13 +5,12 @@ per equity book and disagreed with the home screen). `book_summary` and
 live part is `live`, a payload the background fetch (`live_marks`) finished."""
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .. import config as cfg
-from .. import fx, verify
+from .. import fx, storage, verify
 from ..forex import fx_book as fxb
 from ..forex import fx_pnl, permtest
 from . import api, backtest_store, episodes, home, overview
@@ -70,10 +69,10 @@ def _equity_costs(state: dict) -> dict:
 
 def _roster(account: str) -> int | None:
     try:
-        with open(os.path.join(fxb.STATE_DIR, f"champions_{account}.json")) as fh:
-            return len(json.load(fh).get("roster") or [])
+        doc = storage.read_doc(os.path.join(fxb.STATE_DIR, f"champions_{account}.json"))
     except (OSError, ValueError):
         return None
+    return None if doc is None else len(doc.get("roster") or [])
 
 
 def load_inputs(entry: dict, now: datetime, *, live: dict | None = None,

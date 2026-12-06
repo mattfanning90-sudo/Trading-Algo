@@ -8,6 +8,11 @@ apply. Module map: `docs/ARCHITECTURE.md`.
   exposes positions and P&L; never bind it to a public interface). Serves the
   terminal at `/`, the Mac home screen at `/home`, JSON under `/api/*`;
   `/api/home` exists only when a builder is passed to `create_server(home=...)`.
+- `website.py` — `--site`, the Railway website: the home screen at `/`, the
+  terminal at `/classic`, the book screens. Job health comes from `job_runs`
+  (`worker.history.job_health`), there is no GitHub sync, and nothing is marked
+  new (`build_home(seen_path=None)`). `/api/home` and the book routes get the same
+  database retry / 503 handling as every other `/api/*` route.
 - `registry.py` — discovers every book from its saved JSON (`_peek`, cached by
   file time). A file that won't parse is **skipped silently** here; `verify`
   reports it as ERROR `unreadable-state`.

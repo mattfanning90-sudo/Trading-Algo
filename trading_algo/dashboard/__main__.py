@@ -18,9 +18,16 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--public", action="store_true",
                     help="serve this read-only site to the internet on purpose "
                          "(required for any non-loopback --host)")
+    ap.add_argument("--site", action="store_true",
+                    help="the website: the home screen at /, the book screens, "
+                         "the terminal at /classic")
     args = ap.parse_args(argv)
+    options: dict = {}
+    if args.site:
+        from . import website
+        options = website.server_options()
     server.serve(args.account, args.synthetic, args.host, args.port,
-                 public=args.public)
+                 public=args.public, **options)
 
 
 if __name__ == "__main__":

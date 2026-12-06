@@ -127,18 +127,27 @@ def job_health(conn, now: datetime, jobs: list[str] | None = None) -> list[dict]
     """Per job: judged on its most recent slot <= ``now``. ``failed`` (failed or
     abandoned), ``ok`` (ran or running, or the slot is under 15 min old), ``late``
     (15 min to 2 h, no run), ``missed`` (2 h or more, no run - which is also how a
-    slot the loop skipped as too late reads)."""
+    slot the loop skipped as too late reads).
+
+    History starts at the earliest slot in ``job_runs`` (any job): a slot before it,
+    or any slot while the table is empty, is not judged and reads as no slot at all
+    (``ok``, ``last_slot`` None), so a fresh database never shows every job as missed.
+    ``last_started_at`` is when the judged slot's run started (None if it has none)."""
     if jobs is None:
         from trading_algo.worker.__main__ import active_jobs
         jobs = active_jobs()
+    first = conn.execute("SELECT min(slot) FROM job_runs").fetchone()[0]
     out = []
     for job in jobs:
         slot = prev_slot(SCHEDULE[job], now)
-        status = None
+        if slot is not None and (first is None or slot < first):
+            slot = None                    # before history began: nothing to judge
+        status = started = None
         if slot is not None:
-            row = conn.execute("SELECT status FROM job_runs WHERE job = %s AND slot = %s",
+            row = conn.execute("SELECT status, started_at FROM job_runs WHERE job = %s AND slot = %s",
                                (job, slot)).fetchone()
-            status = row[0] if row else None
+            if row:
+                status, started = row
         if status in ("failed", "abandoned"):
             state = "failed"
         elif status in ("ok", "running") or slot is None:
@@ -146,7 +155,8 @@ def job_health(conn, now: datetime, jobs: list[str] | None = None) -> list[dict]
         else:
             age = now - slot
             state = "missed" if age >= MISSED_AFTER else "late" if age >= LATE_AFTER else "ok"
-        out.append({"job": job, "state": state, "last_slot": slot, "last_status": status})
+        out.append({"job": job, "state": state, "last_slot": slot, "last_status": status,
+                    "last_started_at": started})
     return out
 
 

@@ -56,6 +56,9 @@ function banner() {
 function footer() {
   const s = data.snapshot || {};
   const ages = books().filter((b) => b.group === "CORE" && b.as_of).map((b) => b.as_of).sort();
+  if (s.source === "site") {              // the website: no GitHub copy, no ⌘R
+    return ages.length ? `<p class="foot">Oldest core book updated ${esc(when(ages[0]))}</p>` : "";
+  }
   return `<p class="foot">Books saved on GitHub ${esc(when(s.committed_at))}${ages.length
     ? ` · oldest core book updated ${esc(when(ages[0]))}` : ""} · ⌘R to refresh</p>`;
 }
@@ -63,8 +66,9 @@ function footer() {
 function renderOverview() {
   const v = VERDICT[data.verdict] || VERDICT.nodata;
   const core = data.groups.find((g) => g.name === "CORE") || data.groups[0];
+  const unknown = (data.snapshot || {}).source === "site" ? " · job status unknown" : " · GitHub status unknown";
   let html = banner();
-  html += `<span class="pill ${esc(data.verdict)}" role="status">${v.shape} ${v.word}${data.jobs_unknown ? " · GitHub status unknown" : ""}</span>`;
+  html += `<span class="pill ${esc(data.verdict)}" role="status">${v.shape} ${v.word}${data.jobs_unknown ? unknown : ""}</span>`;
   if (core) {
     const p = core.periods[period];
     html += hero(p, SINCE[period]);

@@ -76,12 +76,36 @@ def test_daytrader_counts_skip_today_weekends_manual_and_count_zero_days(conn):
 
 
 def test_no_run_two_hours_after_a_slot_is_missed(conn):
+    _seed(conn, "daytrader", MON.replace(hour=0, minute=7))    # history began earlier that day
     slot = MON.replace(hour=21, minute=30)
     assert history.job_health(conn, slot + timedelta(minutes=14), ["equity"])[0]["state"] == "ok"
     assert history.job_health(conn, slot + timedelta(minutes=15), ["equity"])[0]["state"] == "late"
     assert history.job_health(conn, slot + timedelta(minutes=119), ["equity"])[0]["state"] == "late"
     h = history.job_health(conn, slot + timedelta(hours=2), ["equity"])[0]
-    assert h == {"job": "equity", "state": "missed", "last_slot": slot, "last_status": None}
+    assert h == {"job": "equity", "state": "missed", "last_slot": slot, "last_status": None,
+                 "last_started_at": None}
+
+
+def test_job_health_judges_nothing_before_any_run_is_recorded(conn):
+    now = MON.replace(hour=21, minute=30) + timedelta(hours=5)      # long past every slot
+    for h in history.job_health(conn, now, ["equity", "fx", "daytrader"]):
+        assert (h["state"], h["last_slot"], h["last_status"]) == ("ok", None, None), h
+
+
+def test_job_health_does_not_judge_a_slot_before_the_first_recorded_run(conn):
+    _seed(conn, "daytrader", MON.replace(hour=22, minute=7))        # the first row of all
+    now = MON.replace(hour=23) + timedelta(hours=2, minutes=30)     # Tue 01:30
+    by_job = {h["job"]: h for h in history.job_health(conn, now, ["equity", "fx"])}
+    assert (by_job["equity"]["state"], by_job["equity"]["last_slot"]) == ("ok", None)  # 21:30 < 22:07
+    assert by_job["fx"]["state"] == "missed"                        # 23:00 is after it: judged
+    assert by_job["fx"]["last_slot"] == MON.replace(hour=23)
+
+
+def test_job_health_carries_the_runs_start_time(conn):
+    slot = MON.replace(hour=21, minute=30)
+    _seed(conn, "equity", slot, 1.0)
+    h = history.job_health(conn, slot + timedelta(hours=1), ["equity"])[0]
+    assert h["last_started_at"] == slot + timedelta(minutes=1)
 
 
 def test_job_health_ok_running_failed_abandoned(conn):
@@ -102,6 +126,7 @@ def test_job_health_judges_the_latest_slot_not_older_ones(conn):
 
 
 def test_job_health_monthly_job_finds_its_slot_weeks_back(conn):
+    _seed(conn, "daytrader", datetime(2026, 10, 30, 0, 7, tzinfo=UTC))   # history began before it
     now = datetime(2026, 11, 20, 12, tzinfo=UTC)
     h = history.job_health(conn, now, ["swarm"])[0]
     assert h["last_slot"] == datetime(2026, 11, 1, 2, tzinfo=UTC) and h["state"] == "missed"
