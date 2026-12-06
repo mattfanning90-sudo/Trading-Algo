@@ -162,7 +162,9 @@ def _findings(books: list[dict], now: datetime) -> list[dict]:
     return out
 
 
-def attention(books: list[dict], findings: list[dict], jobs: list[dict]) -> dict:
+def attention(books: list[dict], findings: list[dict], jobs: list[dict], *,
+              site: bool = False) -> dict:
+    """`site`: the website's wording (no Mac keyboard shortcut)."""
     act, look, known, notes = [], [], [], []
     for b in books:
         if b["halted"]:
@@ -195,9 +197,10 @@ def attention(books: list[dict], findings: list[dict], jobs: list[dict]) -> dict
             act.append({"level": "act", "book": None, "text": j["summary"],
                         "url": j.get("url")})
     if not books and not act:
+        text = ("No book data yet." if site
+                else "No book data yet — connect to the internet and refresh (⌘R)")
         return {"verdict": "nodata", "jobs_unknown": any(j["state"] == "unknown" for j in jobs),
-                "items": [{"level": "look", "book": None, "url": None,
-                           "text": "No book data yet — connect to the internet and refresh (⌘R)"}],
+                "items": [{"level": "look", "book": None, "url": None, "text": text}],
                 "known": known, "notes": notes}
     verdict = "act" if act else "look" if look else "clear"
     return {"verdict": verdict,
@@ -227,7 +230,7 @@ def build_home(*, jobs: list[dict], seen_path, session_start: str, first_run: bo
     findings = ([dict(f, new=False) for f in found] if seen_path is None
                 else seen.classify(found, path=seen_path, session_start=session_start,
                                    first_run=first_run, now=now))
-    att = attention(books, findings, jobs)
+    att = attention(books, findings, jobs, site=snapshot.get("source") == "site")
     for b in books:
         del b["_marks"]
     return {"v": 1, "generated_at": now.isoformat(), "snapshot": snapshot,

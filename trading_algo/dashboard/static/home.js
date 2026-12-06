@@ -56,8 +56,9 @@ function banner() {
 function footer() {
   const s = data.snapshot || {};
   const ages = books().filter((b) => b.group === "CORE" && b.as_of).map((b) => b.as_of).sort();
-  if (s.source === "site") {              // the website: no GitHub copy, no ⌘R
-    return ages.length ? `<p class="foot">Oldest core book updated ${esc(when(ages[0]))}</p>` : "";
+  if (s.source === "site") {              // the website: no GitHub copy, no ⌘R; Matt's sign-in
+    return `<p class="foot">${ages.length ? `Oldest core book updated ${esc(when(ages[0]))} · ` : ""
+    }<a href="login">Sign in</a></p>`;
   }
   return `<p class="foot">Books saved on GitHub ${esc(when(s.committed_at))}${ages.length
     ? ` · oldest core book updated ${esc(when(ages[0]))}` : ""} · ⌘R to refresh</p>`;
@@ -103,7 +104,8 @@ function tabsBar(b) {
 function bookBody(b) {
   const c = bookData[b.key] || {};
   if (c.error) {
-    return `<div class="banner" role="alert">Couldn't load this book (${esc(c.error)}). ⌘R to retry.</div>`;
+    const retry = (data.snapshot || {}).source === "site" ? "Refresh the page to try again." : "⌘R to retry.";
+    return `<div class="banner" role="alert">Couldn't load this book (${esc(c.error)}). ${retry}</div>`;
   }
   if (tab === "positions") {
     return c.positions ? MB.screens.bookPositions.render(c.positions) : `<p class="muted">Loading positions…</p>`;
@@ -232,7 +234,7 @@ async function refresh(syncNow = false) {
     if (selected) loadBook(selected, true);
   } catch (err) {
     document.getElementById("main").innerHTML =
-      `<div class="banner" role="alert">The home screen couldn't load its data (${esc(err.message)}). ⌘R to retry.</div>`;
+      `<div class="banner" role="alert">The home screen couldn't load its data (${esc(err.message)}). Refresh the page to try again.</div>`;
   }
 }
 

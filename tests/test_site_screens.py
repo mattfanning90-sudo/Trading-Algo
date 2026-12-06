@@ -326,28 +326,36 @@ def test_the_secret_net_covers_the_home_answer(site, monkeypatch):
 # --- the page's wording ---------------------------------------------------------
 _RENDER = r"""
 const fs = require("fs"), vm = require("vm");
-const dir = process.argv[1];
-const data = JSON.parse(fs.readFileSync(0, "utf8"));
+const [dir, then] = process.argv.slice(1);
+const data = JSON.parse(fs.readFileSync(0, "utf8"));    // null: /api/home fails
 const el = () => ({innerHTML: "", querySelectorAll: () => []});
 const els = {sidebar: el(), main: el()};
+const answer = (url) => (url.startsWith("/api/home") && data !== null
+  ? {ok: true, json: async () => data} : {ok: false, status: url.startsWith("/api/home") ? 503 : 500});
 const ctx = {console, setTimeout, clearTimeout, setInterval: () => 0, CSS: {escape: String},
   document: {getElementById: (id) => els[id], addEventListener: () => {}, activeElement: null,
              querySelector: () => null, querySelectorAll: () => []},
-  fetch: async () => ({ok: true, json: async () => data})};
+  fetch: async (url) => answer(url)};
 ctx.window = ctx;
 vm.createContext(ctx);
 for (const f of ["blocks.js", "screens/book_overview.js", "screens/book_positions.js", "home.js"]) {
   vm.runInContext(fs.readFileSync(`${dir}/${f}`, "utf8"), ctx, {filename: f});
 }
-setTimeout(() => process.stdout.write(els.main.innerHTML), 200);
+// "book": then open the first book, whose screens fail to load
+if (then === "book") setTimeout(() => vm.runInContext("select(bookKeys()[0])", ctx), 200);
+setTimeout(() => process.stdout.write(els.main.innerHTML), 400);
 """
 
 
-def _render(payload: dict) -> str:
-    done = subprocess.run(["node", "-e", _RENDER, str(STATIC)], input=json.dumps(payload),
+def _render(payload: dict | None, then: str = "") -> str:
+    done = subprocess.run(["node", "-e", _RENDER, str(STATIC), then], input=json.dumps(payload),
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     return done.stdout
+
+
+MAC_SNAPSHOT = {"sha": "abc", "committed_at": "2026-10-13T06:45:11Z", "changed": True,
+                "offline": False, "error": None}                      # the Mac app: no source
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -358,9 +366,47 @@ def test_the_page_drops_github_wording_on_the_site_only(site):
     assert "Books saved on GitHub" not in on_site and "⌘R" not in on_site
     assert "GitHub status unknown" not in on_site and " · job status unknown</span>" in on_site
     assert '<p class="foot">Oldest core book updated ' in on_site
-    data["snapshot"] = {"sha": "abc", "committed_at": "2026-10-13T06:45:11Z", "changed": True,
-                        "offline": False, "error": None}               # the Mac app: no source
+    data["snapshot"] = MAC_SNAPSHOT
     on_mac = _render(data)
     assert '<p class="foot">Books saved on GitHub ' in on_mac
     assert " · oldest core book updated " in on_mac and " · ⌘R to refresh</p>" in on_mac
     assert " · GitHub status unknown</span>" in on_mac
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_site_footer_has_a_sign_in_link_and_the_mac_footer_does_not(site):
+    data = json.loads(request(site, "GET", "/api/home")[1])
+    on_site = _render(data)
+    foot = on_site[on_site.index('<p class="foot">'):]
+    assert foot.endswith(' · <a href="login">Sign in</a></p>'), foot   # /login from /
+    data["books"] = []                                       # no core book: the link stays
+    assert '<p class="foot"><a href="login">Sign in</a></p>' in _render(data)
+    data["snapshot"] = MAC_SNAPSHOT
+    assert "Sign in" not in _render(data)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_load_failures_say_refresh_the_page_and_the_site_never_says_cmd_r(site):
+    assert ("The home screen couldn't load its data (HTTP 503). Refresh the page to try again."
+            in _render(None))                               # before any payload: both apps
+    data = json.loads(request(site, "GET", "/api/home")[1])
+    on_site = _render(data, "book")
+    assert "Couldn't load this book (HTTP 500). Refresh the page to try again." in on_site
+    assert "⌘R" not in on_site
+    data["snapshot"] = MAC_SNAPSHOT
+    assert "Couldn't load this book (HTTP 500). ⌘R to retry." in _render(data, "book")
+
+
+def test_no_books_on_the_site_says_so_plainly(tmp_path, monkeypatch):
+    from trading_algo.dashboard import home
+    _empty_state_dirs(tmp_path, monkeypatch)
+    httpd = _start()
+    try:
+        data = json.loads(request(httpd, "GET", "/api/home")[1])
+    finally:
+        _stop(httpd)
+    assert data["verdict"] == "nodata"
+    assert data["attention"] == [{"level": "look", "book": None, "url": None,
+                                  "text": "No book data yet."}]
+    assert home.attention([], [], [])["items"][0]["text"] == (      # the Mac app: unchanged
+        "No book data yet — connect to the internet and refresh (⌘R)")
