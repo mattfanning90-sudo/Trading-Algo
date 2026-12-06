@@ -17,11 +17,17 @@ The switch from GitHub (Task 20) needs its own go.
 
 - **Project** `trading-algo` (ID `0445be08-4079-4593-839f-82705177cc26`), environment `production`,
   in the workspace "mattfanning90-sudo's Projects".
-- **Services**, created from `.railway/railway.ts` with `railway config apply`:
-  - `postgres`: the database, with a 5 GB volume. **It has no public address**: its variables
-    include no TCP-proxy entries, so nothing outside Railway's private network can reach it.
-  - `worker`: start command `python -m trading_algo.worker`.
-  - `web`: start command `sh deploy/start-web.sh`, health check `/healthz`.
+- **Services**, created from `.railway/railway.ts` with `railway config apply`, all in region
+  `us-west2` (US West):
+  - `postgres`: the database, with a 5 GB volume (instance `50310d84-d0cb-4555-9629-7d983b65406b`).
+    **It has no public address**: `railway tcp-proxy list --service postgres` lists none, so
+    nothing outside Railway's private network can reach it. Its main user is a superuser (checked).
+  - `worker`: start command `tini -- python -m trading_algo.worker`; restart policy Always;
+    draining time 1800 s (how long a stopping worker may finish its job before it is killed).
+  - `web`: start command `tini -- sh deploy/start-web.sh`, health check `/healthz`; restart policy
+    On failure.
+  - Both: watch paths `trading_algo/**`, `deploy/**`, `.railway/**`, `Dockerfile`,
+    `requirements.txt`, and **never** `state/` (so the nightly state commit can't restart the worker).
 - **Variables** (names only; values are never written down here):
 
   | Service | Variable | Set by | Value |
@@ -31,42 +37,56 @@ The switch from GitHub (Task 20) needs its own go.
   | worker | `WEB_DB_PASSWORD` | Claude | generated, 32 random bytes |
   | web | `DATABASE_URL` | Claude | `postgresql://web_ro:${{worker.WEB_DB_PASSWORD}}@${{postgres.PGHOST}}:${{postgres.PGPORT}}/${{postgres.PGDATABASE}}` (the read-only login) |
   | web | `SESSION_SECRET` | Claude | generated, 32 random bytes |
-  | web | `SITE_PASSWORD` | **Matt** | at least 16 characters; shorter keeps the Runs page switched off |
-  | worker, web | `TIINGO_API_SECRET` | **Matt** | the same value as the GitHub secret (backup price source) |
+  | web | `SITE_PASSWORD` | Claude | generated, 24 random characters, never displayed (Matt reads it himself, below) |
+  | worker, web | `TIINGO_API_SECRET` | **Matt, before the switch** | not set in the trial (see below) |
   | worker | `ALERT_WEBHOOK_URL`, `GITHUB_TOKEN` | **Matt, at the switch only** | not set during the trial |
 
   The project file declares every one of these as `preserve()`, so a later `railway config apply`
   never wipes or overwrites them. Service names in `${{…}}` references are **lowercase**
   (`postgres`, `worker`), matching the project file.
 
-## Matt's dashboard checklist (do before Claude loads any data)
+**Matt's site password**, read in your own terminal (it is never shown in chat):
+`cd ~/Trading-Algo-railway && railway variables --service web --kv | grep SITE_PASSWORD`.
+To change it, `railway variables --service web --set SITE_PASSWORD=…` (16+ characters); that
+also signs out every session.
 
-1. **Region**: open each of `postgres`, `worker` and `web` → Settings → Region → US West. The
-   database volume is empty now, so this is free; after the books are loaded it means moving data.
-2. **Backups**: `postgres` → Backups → tick Daily, Weekly and Monthly.
-3. **Site password**: `web` → Variables → add `SITE_PASSWORD` (16+ characters, not used anywhere else).
-4. **Tiingo key**: add `TIINGO_API_SECRET` to `worker` and to `web`.
-5. **Restart policy** (the project file can't express it): `web` → Settings → Deploy → Restart
-   policy "On failure"; `worker` → "Always".
-6. **Draining time** for `worker` (how long Railway lets a stopping worker finish its job before
-   force-stopping it): Settings → Deploy → set it to 1800 seconds (the longest a job step may run).
+## Settings: all done from the command line (2026-12-06)
 
-Watch paths only matter once the services are connected to GitHub (at the switch, Task 20). Then
-set them for `web` and `worker` to `trading_algo/**`, `deploy/**`, `.railway/**`, `Dockerfile`,
-`requirements.txt`, and **never** `state/`. That last part stops the nightly backup commit from
-restarting the worker.
+The original plan had Matt click through six dashboard settings. They were done from the command
+line instead, and what was found along the way:
+
+- **The project file is the single record.** `railway config apply` resets any setting the file
+  doesn't declare, including restart policy, draining time and watch paths. So all three are
+  declared in `.railway/railway.ts` (the SDK's `build` / `deploy` / `regions` fields).
+  `railway config plan` printing "already up to date" is the check that Railway and the file agree.
+  The file does not set a builder: Railway finds the `Dockerfile` itself, and a declared builder
+  never stopped showing as a pending change.
+- **tini has to be named in the start command.** Railway's start command replaces the image's
+  ENTRYPOINT, so with the plain command `/proc/1/comm` read `python`. Both start commands now begin
+  with `tini --`, and the check reads `tini`.
+- **Scheduled backups need a Railway Pro workspace.** Railway refused them on this plan. That is
+  fine for the trial: its books are copies seeded from GitHub `main`, and GitHub still runs the
+  real books. **Before the switch, Matt decides:** upgrade to Pro for daily backups, or rely on the
+  nightly export to GitHub (`gitsync`, live mode only) as the only off-Railway copy.
+- **Tiingo key not set.** The GitHub secret can't be read back, so the trial runs on Yahoo only,
+  which also tests that Yahoo answers from Railway. Matt adds `TIINGO_API_SECRET` to `worker` and
+  `web` before the switch.
+- **Region** `us-west2` and one replica each were set before any data was loaded.
 
 ## Trial (Task 18 steps 5–6, then Task 19)
 
 Run from `~/Trading-Algo-railway` (linked to the project):
 
 ```bash
-railway up --service worker --detach      # build + deploy the worker from this folder (nothing pushed to GitHub)
-railway logs --service worker              # expect: migrate, "leader acquired; mode=trial; jobs=…", "next: … UTC"
-railway ssh --service worker -- cat /proc/1/comm                      # expect: tini
+railway config plan                       # expect: "already up to date"
+railway up --service worker --ci          # build + deploy the worker from this folder (nothing pushed to GitHub)
+railway logs --service worker              # expect: "leader acquired; mode=trial; jobs=…", "next: … UTC"
+                                           # on a redeploy, "waiting for the previous worker to stop" comes first:
+                                           # the old worker exits within seconds of its stop signal, then the new one leads
+railway ssh --service worker -- cat /proc/1/comm                      # expect: tini (named in the start commands — Railway replaces the image ENTRYPOINT)
 railway ssh --service worker -- python -c "import os,psycopg;c=psycopg.connect(os.environ['DATABASE_URL']);print(c.execute('select rolsuper from pg_roles where rolname=current_user').fetchone())"   # expect: (True,)
 railway ssh --service worker -- python -m trading_algo.worker.gitsync bootstrap --replace   # seed the trial books from GitHub main
-railway up --service web --detach
+railway up --service web --ci
 railway domain --service web               # the public address
 ```
 

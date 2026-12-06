@@ -44,8 +44,10 @@ def test_railway_project_file():
     assert "defineRailway" in t
     assert 'postgres("postgres")' in t
     assert 'service("web"' in t and 'service("worker"' in t
-    assert 'start: "sh deploy/start-web.sh"' in t
-    assert 'start: "python -m trading_algo.worker"' in t
+    # Railway's start command replaces the image ENTRYPOINT, so tini is named
+    # in both start commands to stay PID 1 (verified on Railway 2026-12-06).
+    assert 'start: "tini -- sh deploy/start-web.sh"' in t
+    assert 'start: "tini -- python -m trading_algo.worker"' in t
     assert 'healthcheck: "/healthz"' in t
     assert "db.env.DATABASE_URL" in t
     assert 'WORKER_MODE: "trial"' not in t       # dashboard-owned, see the Task 18 note
