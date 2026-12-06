@@ -4,10 +4,12 @@ Loaded when you work in `trading_algo/dashboard/`. Root `CLAUDE.md` invariants
 apply. Module map: `docs/ARCHITECTURE.md`.
 
 ## What lives here
-- `server.py` — stdlib web server, **loopback-only and unauthenticated** (it
-  exposes positions and P&L; never bind it to a public interface). Serves the
-  terminal at `/`, the Mac home screen at `/home`, JSON under `/api/*`;
-  `/api/home` exists only when a builder is passed to `create_server(home=...)`.
+- `server.py` — stdlib web server; visitor pages are unauthenticated (they show
+  positions and P&L). Binds loopback by default and **refuses any other address
+  unless `--public` is passed**; `--site` (below) is the public website mode.
+  Serves the terminal at `/` (the home screen under `--site`), the Mac home
+  screen at `/home`, JSON under `/api/*`; `/api/home` exists only when a builder
+  is passed to `create_server(home=...)`.
 - `website.py` — `--site`, the Railway website: the home screen at `/`, the
   terminal at `/classic`, the book screens. Job health comes from `job_runs`
   (`worker.history.job_health`), there is no GitHub sync, and nothing is marked

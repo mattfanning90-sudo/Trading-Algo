@@ -285,6 +285,59 @@ def test_postgres_site_reads_every_book_and_document_from_postgres(tmp_path, mon
     assert list(empty.iterdir()) == []
 
 
+@pytest.fixture
+def web_ro(pg_backend, pg_url, monkeypatch):
+    """The website's read-only login, made by migrate as in production (see the
+    ``role`` fixture in test_pg_web_role, whose module skips at import without
+    psycopg, so it is mirrored here rather than imported); dropped afterwards."""
+    import uuid
+
+    import psycopg
+    from test_pg_web_role import url_with_user
+
+    from trading_algo import pg_store
+    name = f"web_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setenv("WEB_DB_ROLE", name)
+    monkeypatch.setenv("WEB_DB_PASSWORD", "pw")
+    pg_store.migrate(pg_store.shared())
+    try:
+        yield name, url_with_user(pg_url, name, "pw")
+    finally:
+        pg_store.reset_shared()
+        with psycopg.connect(pg_url.split("?")[0], autocommit=True) as admin:
+            admin.execute(f'DROP OWNED BY "{name}"')
+            admin.execute(f'DROP ROLE "{name}"')
+
+
+def test_the_site_runs_on_the_read_only_web_login(web_ro, pg_backend, monkeypatch):
+    """Seeded as the worker, then served with DATABASE_URL = the web_ro login, which
+    can read and write nothing: every site route answers with the seeded books."""
+    from trading_algo import pg_store, state_io
+    role, url = web_ro
+    state_io.import_dir(str(FIXTURE))
+    _run(pg_store.shared(), "fx", datetime(2026, 10, 12, 23, 0, tzinfo=UTC))
+    empty = _empty_state_dirs(pg_backend, monkeypatch)
+    monkeypatch.setenv("MOMENTUM_HOME_DIR", str(pg_backend / "app"))
+    monkeypatch.setenv("DATABASE_URL", url)
+    pg_store.reset_shared()
+    no_network(monkeypatch)
+    httpd = _start()
+    try:
+        got = {p: request(httpd, "GET", p) for p in
+               ["/", "/api/home"] + [f"/api/{v}/{k}" for v in ("summary", "positions") for k in KEYS]}
+        assert pg_store.shared().execute("SELECT current_user").fetchone()[0] == role
+    finally:
+        _stop(httpd)
+    assert {p: s for p, (s, _) in got.items() if s != 200} == {}
+    assert got["/"][1] == (STATIC / "home.html").read_bytes()
+    home = json.loads(got["/api/home"][1])
+    assert {b["key"] for b in home["books"]} == set(KEYS)
+    assert {j["name"]: j["summary"] for j in home["jobs"]}["fx"] == "Currencies (daily) ran Mon 23:01 UTC"
+    for k in KEYS:
+        assert json.loads(got[f"/api/summary/{k}"][1])["key"] == k
+    assert list(empty.iterdir()) == [] and not (pg_backend / "app").exists()
+
+
 # --- errors -------------------------------------------------------------------
 def test_an_unreachable_database_is_a_clean_503_on_the_site_routes(site, monkeypatch):
     pytest.importorskip("psycopg")
@@ -330,12 +383,14 @@ const [dir, then] = process.argv.slice(1);
 const data = JSON.parse(fs.readFileSync(0, "utf8"));    // null: /api/home fails
 const el = () => ({innerHTML: "", querySelectorAll: () => []});
 const els = {sidebar: el(), main: el()};
+const onKey = [], fetched = [], presses = [];
 const answer = (url) => (url.startsWith("/api/home") && data !== null
   ? {ok: true, json: async () => data} : {ok: false, status: url.startsWith("/api/home") ? 503 : 500});
 const ctx = {console, setTimeout, clearTimeout, setInterval: () => 0, CSS: {escape: String},
-  document: {getElementById: (id) => els[id], addEventListener: () => {}, activeElement: null,
+  document: {getElementById: (id) => els[id], activeElement: null,
+             addEventListener: (type, fn) => { if (type === "keydown") onKey.push(fn); },
              querySelector: () => null, querySelectorAll: () => []},
-  fetch: async (url) => answer(url)};
+  fetch: async (url) => { fetched.push(url); return answer(url); }};
 ctx.window = ctx;
 vm.createContext(ctx);
 for (const f of ["blocks.js", "screens/book_overview.js", "screens/book_positions.js", "home.js"]) {
@@ -343,7 +398,18 @@ for (const f of ["blocks.js", "screens/book_overview.js", "screens/book_position
 }
 // "book": then open the first book, whose screens fail to load
 if (then === "book") setTimeout(() => vm.runInContext("select(bookKeys()[0])", ctx), 200);
-setTimeout(() => process.stdout.write(els.main.innerHTML), 400);
+// "keys": press Cmd-R, Ctrl-Shift-R, Cmd-1, Ctrl-0; note which the page took from the browser
+if (then === "keys") setTimeout(() => {
+  for (const [key, mods] of [["r", {metaKey: true}], ["R", {ctrlKey: true, shiftKey: true}],
+                             ["1", {metaKey: true}], ["0", {ctrlKey: true}]]) {
+    const e = {key, metaKey: false, ctrlKey: false, shiftKey: false, ...mods, taken: false};
+    e.preventDefault = () => { e.taken = true; };
+    onKey.forEach((fn) => fn(e));
+    presses.push({key, taken: e.taken, selected: vm.runInContext("selected", ctx)});
+  }
+}, 200);
+setTimeout(() => process.stdout.write(then === "keys"
+  ? JSON.stringify({presses, fetched}) : els.main.innerHTML), 400);
 """
 
 
@@ -395,6 +461,23 @@ def test_load_failures_say_refresh_the_page_and_the_site_never_says_cmd_r(site):
     assert "⌘R" not in on_site
     data["snapshot"] = MAC_SNAPSHOT
     assert "Couldn't load this book (HTTP 500). ⌘R to retry." in _render(data, "book")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_site_leaves_reload_tabs_and_zoom_to_the_browser(site):
+    """Cmd/Ctrl-R (with or without Shift) and Cmd/Ctrl-0..9 stay the browser's on the
+    site, and in either app before its first answer; the Mac app keeps them once loaded."""
+    data = json.loads(request(site, "GET", "/api/home")[1])
+    for payload in (data, None):                          # the site; no answer yet
+        got = json.loads(_render(payload, "keys"))
+        assert [p["taken"] for p in got["presses"]] == [False] * 4, payload is None
+        assert [p["selected"] for p in got["presses"]] == [None] * 4
+        assert not [u for u in got["fetched"] if "sync=1" in u]
+    data["snapshot"] = MAC_SNAPSHOT
+    got = json.loads(_render(data, "keys"))
+    assert [p["taken"] for p in got["presses"]] == [True] * 4
+    assert [p["selected"] for p in got["presses"]] == [None, None, data["books"][0]["key"], None]
+    assert got["fetched"].count("/api/home?sync=1") == 2
 
 
 def test_no_books_on_the_site_says_so_plainly(tmp_path, monkeypatch):

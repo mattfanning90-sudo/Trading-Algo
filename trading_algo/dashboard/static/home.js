@@ -18,6 +18,9 @@ const MARKS_EVERY_MS = 5000;
 
 const books = () => (data ? data.books : []);
 const bookKeys = () => books().map((b) => b.key);
+// The website, or either app before its first answer: no ⌘R wording, and the
+// browser keeps its own reload, tab and zoom keys.
+const onSite = () => !data || (data.snapshot || {}).source === "site";
 
 function hero(p, words) {
   if (!p || !p.measurable) return `<div class="hero muted">No change to show ${esc(words)}</div>`;
@@ -56,7 +59,7 @@ function banner() {
 function footer() {
   const s = data.snapshot || {};
   const ages = books().filter((b) => b.group === "CORE" && b.as_of).map((b) => b.as_of).sort();
-  if (s.source === "site") {              // the website: no GitHub copy, no ⌘R; Matt's sign-in
+  if (onSite()) {                         // the website: no GitHub copy, no ⌘R; Matt's sign-in
     return `<p class="foot">${ages.length ? `Oldest core book updated ${esc(when(ages[0]))} · ` : ""
     }<a href="login">Sign in</a></p>`;
   }
@@ -67,7 +70,7 @@ function footer() {
 function renderOverview() {
   const v = VERDICT[data.verdict] || VERDICT.nodata;
   const core = data.groups.find((g) => g.name === "CORE") || data.groups[0];
-  const unknown = (data.snapshot || {}).source === "site" ? " · job status unknown" : " · GitHub status unknown";
+  const unknown = onSite() ? " · job status unknown" : " · GitHub status unknown";
   let html = banner();
   html += `<span class="pill ${esc(data.verdict)}" role="status">${v.shape} ${v.word}${data.jobs_unknown ? unknown : ""}</span>`;
   if (core) {
@@ -104,7 +107,7 @@ function tabsBar(b) {
 function bookBody(b) {
   const c = bookData[b.key] || {};
   if (c.error) {
-    const retry = (data.snapshot || {}).source === "site" ? "Refresh the page to try again." : "⌘R to retry.";
+    const retry = onSite() ? "Refresh the page to try again." : "⌘R to retry.";
     return `<div class="banner" role="alert">Couldn't load this book (${esc(c.error)}). ${retry}</div>`;
   }
   if (tab === "positions") {
@@ -239,7 +242,7 @@ async function refresh(syncNow = false) {
 }
 
 document.addEventListener("keydown", (e) => {
-  const cmd = e.metaKey || e.ctrlKey;
+  const cmd = (e.metaKey || e.ctrlKey) && !onSite();
   if (cmd && e.key.toLowerCase() === "r") { e.preventDefault(); refresh(true); return; }
   if (cmd && /^[0-9]$/.test(e.key)) {
     e.preventDefault();
