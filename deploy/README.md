@@ -111,6 +111,21 @@ Checks:
   `/login?failed=1`.
 - **Full test suite** on this branch (Postgres): 1873 passed, 1 expected failure, no skips.
 
+### The new screens (Task 21, deployed 2026-12-06 ~13:40 UTC)
+
+The website now runs with `--site` (`deploy/start-web.sh`): `/` is the Midnight home screen, each
+book opens its book screen, and `/classic` is the old terminal view. Everything is read from
+Postgres; the home screen's "Scheduled robots" panel reads the worker's `job_runs` (shares,
+currencies, daytrader only; the monthly jobs are on the Runs page). The screens came from
+`feat/mac-dashboard` (PR #108, still open), merged locally; if that PR gets more fixes, merge them
+in again before redeploying the website.
+
+Checked on the live site: every route and method as before plus `/classic` 200; `/api/home` takes
+0.06–0.16 s inside the container (about 0.7 s from Sydney is network: `/healthz` takes the same);
+two share books opened together on a cold price cache both got prices (25 s and 38 s), no error;
+the page draws in a real browser with no script errors (only a missing `favicon.ico`). The worker
+was **not** redeployed: it keeps running the pre-merge code, which matches `main`.
+
 The trial starts with the first scheduled job, the daytrader at **2026-12-07 00:07 UTC** (11:07
 Monday, Sydney). GitHub Actions keeps running the real books throughout, so the trial books on
 Railway are a parallel copy: what they do changes nothing on GitHub.
