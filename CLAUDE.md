@@ -43,6 +43,13 @@ It reuses this project's principles (no lookahead, costs always on, one shared
 - `fees.py` — per-region commission floor + UK stamp duty (buys only)
 - `calendars.py` — per-region hours/timezones for the scheduler
 - `fx.py` — convert each sleeve into the base currency (incl. FX P&L)
+- `local_perf.py` — **judge each sleeve in its OWN currency**: splits a sleeve's
+  AUD return into the strategy's local-currency return and the FX move it did
+  not choose (plus a constant-currency book return). Each paper run appends
+  `sleeve_local_history`; older marks are rebuilt from git history by
+  `scripts/backfill_local_history.py` into `state/local_history_{account}.json`.
+  Why: in Dec 2026 `full` was +0.4% in AUD but −1.4% at constant currency —
+  every foreign sleeve lost money locally and USD/GBP/CAD strength hid it
 - `forex/sessions.py` — per-symbol market hours (crypto 24/7; FX Sun 22:00→Fri
   22:00 UTC; equities/bonds a weekday cash session). Shut instruments are trimmed
   from the candidate universe before `compute_targets` and **frozen, not
@@ -99,6 +106,9 @@ python -m trading_algo.engine --once --account full # one scheduler pass
 python -m trading_algo.dashboard --account full     # live web dashboard :8787
 python -m trading_algo.verify                       # audit every LIVE book end to end
 python -m trading_algo.verify --json --strict       # machine-readable; exit 1 on ERROR
+python -m trading_algo.local_perf --all             # each sleeve: LOCAL vs AUD vs FX effect
+python scripts/backfill_local_history.py            # rebuild local marks from git (needs unshallow)
+python -m trading_algo.forex.policy_sweep --account daytrader  # turnover brakes on THAT book's data (real data: CI)
 # --- FX subsystem (independent; see trading_algo/forex/README.md) ---
 python -m trading_algo.forex.run_backtest --synthetic   # offline FX pipeline test
 python -m trading_algo.forex.paper --init               # open matt + partner books

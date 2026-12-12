@@ -20,7 +20,7 @@ _BOOK_TYPES = (
     ("paper", "paper_books.db", "paper_state_", ".json"),
     ("fx", "fx_books.db", "fx_state_", ".json"),
 )
-_DROP_ROW_KEYS = ("equity_history", "sleeve_history")
+_DROP_ROW_KEYS = ("equity_history", "sleeve_history", "sleeve_local_history")
 
 
 def _is_nonfinite(value) -> bool:

@@ -759,6 +759,14 @@ function equityOverviewHTML(page) {
     const sub = nPos === 0
       ? `CASH 100% · 0 POS · REBAL ${esc(String(s.last_rebalance_month || '').slice(5) || '—')}`
       : `${nPos} POS · ${pct0(investedPct)} INVESTED${mret != null ? ` · ${sgnPct(mret, 1)} M` : ''}`;
+    /* Judge the sleeve in its OWN currency (local_perf): LOCAL is the
+       strategy's result, FX the currency move the A$ figure folds in. A
+       foreign sleeve can be up in A$ while its strategy lost money. */
+    const lp = s.local_perf;
+    const localLine = !lp ? '' : `
+        <div style="font-size:9px;color:#3d543f;letter-spacing:.06em;margin-top:6px" title="Since ${esc(lp.from)}. LOCAL = return in ${esc(s.currency)} (the strategy). FX = currency move. A$ = the two combined.">
+          SINCE ${esc(String(lp.from).slice(5))} · LOCAL <span style="color:${dirColor(lp.local_return, DIM)}">${sgnPct(lp.local_return, 2)}</span>${s.currency === page.base_currency ? '' : ` · FX <span style="color:${DIM}">${sgnPct(lp.fx_effect, 2)}</span> · A$ <span style="color:${DIM}">${sgnPct(lp.aud_return, 2)}</span>`}
+        </div>`;
     const chip = s.regime === 'RISK_OFF'
       ? `<span style="font-size:9px;color:#ff7b72;border:1px solid #4a2a28;background:rgba(255,123,114,.06);padding:2px 7px">RISK_OFF → CASH</span>`
       : `<span style="font-size:9px;color:#7ee787;border:1px solid #2a4a2c;background:rgba(126,231,135,.06);padding:2px 7px">RISK_ON</span>`;
@@ -789,6 +797,7 @@ function equityOverviewHTML(page) {
         <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:#eaffec">${esc(s.key)} <span style="color:#61805f;font-size:10px">· ${esc(s.currency)} · ${num(s.weight * 100, 1)}%</span></span>${chip}</div>
         <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:8px"><div><div style="font-size:16px;color:#eaffec;font-weight:600">${eqTxt}</div><div style="font-size:9px;color:#61805f;margin-top:2px">${sub}</div></div><svg viewBox="0 0 120 26" preserveAspectRatio="none" style="width:110px;height:26px"><polyline points="${spark}" fill="none" stroke="${stroke}" stroke-width="1.2"${dash}></polyline></svg></div>
         <div style="height:3px;background:#1a1a1a;margin-top:8px"><div style="height:3px;width:${barPct}%;background:${barColor}"></div></div>
+        ${localLine}
         ${crowdLine}
       </div>`;
   }).join('');

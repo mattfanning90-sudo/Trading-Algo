@@ -14,8 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from .. import config as cfg
-from .. import (attribution, crowding, fx, metrics, paper_trade, pnl,
-                promotion, signals, tca)
+from .. import (attribution, crowding, fx, local_perf, metrics, paper_trade,
+                pnl, promotion, signals, tca)
 from ..regions import get_region
 from . import meta
 
@@ -340,9 +340,18 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
             "_positions": positions,
         })
 
+    # Judge each sleeve in its OWN currency: the strategy's return apart from
+    # the FX move the AUD line folds in (local_perf). Null = no local history.
+    local_rep = _nan_free(_try(local_perf.report, state, account)) or {}
+    local_by_key = local_rep.get("sleeves") or {}
+
     # weights of the total book (fill now that total_base is known)
     denom = total_base or 1.0
     for s in sleeves_out:
+        lp = local_by_key.get(s["key"])
+        s["local_perf"] = ({kk: lp[kk] for kk in ("from", "to", "local_return",
+                                                    "aud_return", "fx_effect")}
+                           if lp else None)
         s["weight"] = round(s["equity_base"] / denom, 4)
         for p in s["_positions"]:
             p["weight"] = round(p["value_base"] / denom, 4)
@@ -470,6 +479,8 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
         # report simply carries no divergence / tracking-error keys and the
         # screen says why; nothing here is filled in with a stand-in.
         "attribution": _nan_free(_try(attribution.attribution_report, state)),
+        # Book-level AUD return vs constant-currency (every FX rate held still).
+        "local_perf": local_rep.get("book"),
         # promotion.equity comes off the last persisted mark, and `nan >= MIN`
         # is False — so an unvaluable mark failed the capacity gate as though
         # the book were undercapitalised, and put another NaN in the payload.
