@@ -113,7 +113,7 @@ def promote(account: str, *, synthetic: bool, profile_name: str,
     log = evolve.read_log(account)
     if log is None:
         raise SystemExit(f"No swarm log for '{account}'. Run evolve first.")
-    p = cfg.profile(profile_name)
+    p = cfg.account_params(account, profile_name)
     finalists = [evolve.genome_from_dna(log.registry[g]["dna"]) for g in log.finalists
                  if g in log.registry and "dna" in log.registry[g]]
     # reuse the SAME hold-out fraction the breeder used (never hardcode)

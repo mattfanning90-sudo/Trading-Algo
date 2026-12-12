@@ -185,7 +185,7 @@ def list_accounts() -> list[str]:
 # Data / params helpers
 # ---------------------------------------------------------------------------
 def _params(state: dict) -> FXParams:
-    return profile(state.get("profile", "balanced"))
+    return cfg.account_params(state.get("account"), state.get("profile", "balanced"))
 
 
 def _panel(symbols: list[str], synthetic: bool, interval: str = "1d",

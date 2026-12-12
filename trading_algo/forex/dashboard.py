@@ -850,7 +850,8 @@ def _swarm_data(account: str) -> dict:
 def build_payload(account, synthetic=False, bars=180):
     state = load_state(account)
     symbols = state.get("symbols", [])
-    p = profile(state.get("profile", "balanced"))
+    from .fx_config import account_params
+    p = account_params(state.get("account"), state.get("profile", "balanced"))
     # Bounded compute: everything below only needs the display window plus the
     # indicator/ensemble warm-up (min_history + bars) — the same fast-trim
     # property compute_targets(fast=True) relies on. Fetch and trim to exactly
