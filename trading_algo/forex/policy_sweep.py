@@ -192,7 +192,13 @@ def run(profile_name: str, *, synthetic: bool, quick: bool, train_frac: float,
     return {"profile": profile_name, "account": account, "synthetic": synthetic,
             "bar": bar or (spec["bar"] if spec else base.bar),
             "train_frac": train_frac, "symbols": sorted(panel),
-            "rows": ranked, "verdict": verdict(ranked)}
+            "rows": ranked, "verdict": verdict(ranked),
+            "live": _live_knobs(account, profile_name)}
+
+
+def _live_knobs(account: str | None, profile_name: str) -> dict:
+    p = cfg.account_params(account, profile_name)
+    return {k: getattr(p, k) for k in ("entry_threshold", "exit_threshold", "min_hold_bars")}
 
 
 def _is_off(r: dict) -> bool:
@@ -238,9 +244,14 @@ def report(res: dict, top: int = 12) -> str:
     out.append("-" * len(head))
     base = next((r for r in res["rows"] if r["entry_threshold"] == 0
                  and r["exit_threshold"] == 0 and r["min_hold_bars"] == 0), None)
-    for r in res["rows"][:top] + ([base] if base and base not in res["rows"][:top] else []):
+    live = res.get("live") or {}
+    live_row = next((r for r in res["rows"] if live and all(r[k] == live[k] for k in live)), None)
+    extra = [x for x in (base, live_row) if x is not None and x not in res["rows"][:top]]
+    for r in res["rows"][:top] + [x for i, x in enumerate(extra) if x not in extra[:i]]:
         tr, te = r["train"], r["test"]
-        tag = "  <- current (knobs off)" if r is base else ""
+        live = res.get("live") or {}
+        is_live = bool(live) and all(r[k] == live[k] for k in live)
+        tag = ("  <- knobs off" if r is base else "") + ("  <- LIVE" if is_live else "")
         out.append(f"{r['entry_threshold']:6.2f}{r['exit_threshold']:6.2f}"
                    f"{r['min_hold_bars']:5d} | {tr['sharpe']:9.2f}{tr['cost']*100:7.2f}%"
                    f"{tr['median_hold']:7.1f} | {te['sharpe']:9.2f}{te['total_return']*100:7.1f}%"

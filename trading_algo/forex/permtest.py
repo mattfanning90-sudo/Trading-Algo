@@ -275,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from . import fx_config as cfg
     profile_name = profile_for(args.account, args.profile)
-    p = cfg.profile(profile_name)
+    p = cfg.account_params(args.account, profile_name)
     panel = evolve._panel_for(args.account, args.synthetic)
     generations = QUICK_GENERATIONS if args.quick else PROD_GENERATIONS
     pop_size = QUICK_POP if args.quick else PROD_POP

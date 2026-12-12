@@ -92,7 +92,7 @@ def test_synthetic_report_refuses_to_look_like_performance():
                  bar=None, flat=True)
     text = ps.report(res)
     assert "SYNTHETIC" in text and "invariant #5" in text
-    assert "current (knobs off)" in text, "the baseline must always be shown"
+    assert "<- knobs off" in text, "the baseline must always be shown"
 
 
 def test_weights_reuse_matches_recomputing_them():
@@ -143,3 +143,21 @@ def test_account_sweep_uses_the_books_own_universe():
     from trading_algo.forex.pairs import MULTI_ASSET_UNIVERSE
     assert set(res["symbols"]) <= set(MULTI_ASSET_UNIVERSE) and res["account"] == "multiasset"
     assert "verdict" in res
+
+
+def test_account_params_apply_per_book_not_per_profile():
+    from trading_algo.forex import fx_config as cfg
+    ma = cfg.account_params("multiasset", "balanced")
+    matt = cfg.account_params("matt", "balanced")
+    # multiasset adopted brakes on its own sweep; matt shares the profile but
+    # its sweep rejected them, so it must stay on the plain profile.
+    assert ma.min_hold_bars == 5 and ma.entry_threshold == 0.12
+    assert matt == cfg.profile("balanced")
+    assert cfg.account_params("daytrader", "intraday").min_hold_bars == 20
+    assert cfg.account_params(None, "balanced") == cfg.profile("balanced")
+
+
+def test_live_book_trades_on_its_per_book_params():
+    from trading_algo.forex import fx_book
+    p = fx_book._params({"account": "daytrader", "profile": "intraday"})
+    assert (p.entry_threshold, p.exit_threshold, p.min_hold_bars) == (0.12, 0.05, 20)

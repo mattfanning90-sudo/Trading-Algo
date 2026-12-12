@@ -524,10 +524,10 @@ def signal_horizon(state: dict) -> tuple[int, str]:
     reading cannot meaningfully change in 4 bars). `ema_slow` is excluded: it is
     a smoothing constant, not a horizon, so including it would overstate the gap.
     """
-    from .forex.fx_config import profile
+    from .forex.fx_config import account_params
 
     try:
-        p = profile(state.get("profile") or "balanced")
+        p = account_params(state.get("account"), state.get("profile") or "balanced")
     except Exception:
         return 0, "unknown"
     windows = [w for w in (getattr(p, "donchian_window", 0),

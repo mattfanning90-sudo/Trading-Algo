@@ -50,6 +50,12 @@ It reuses this project's principles (no lookahead, costs always on, one shared
   `scripts/backfill_local_history.py` into `state/local_history_{account}.json`.
   Why: in Dec 2026 `full` was +0.4% in AUD but −1.4% at constant currency —
   every foreign sleeve lost money locally and USD/GBP/CAD strength hid it
+- `forex/fx_config.py` `account_params()` — a book's live FX parameters: its
+  profile plus per-book `params` in `ACCOUNTS`. Every surface acting for a book
+  (paper run, backtest, sweep, dashboards, audit, swarm) must use it. daytrader
+  and multiasset carry turnover brakes adopted from the 2026-12-12 per-book
+  `policy_sweep`; matt/partner stay brake-free because their sweeps rejected
+  them. The brakes cut losses — neither book has a demonstrated edge
 - `forex/sessions.py` — per-symbol market hours (crypto 24/7; FX Sun 22:00→Fri
   22:00 UTC; equities/bonds a weekday cash session). Shut instruments are trimmed
   from the candidate universe before `compute_targets` and **frozen, not
