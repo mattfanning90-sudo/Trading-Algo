@@ -33,7 +33,7 @@ import statistics
 
 import pandas as pd
 
-from . import fx_backtest, fx_config as cfg, fx_data, fx_strategy
+from . import feeds, fx_backtest, fx_book, fx_config as cfg, fx_data, fx_strategy
 from .fx_config import FXParams
 from .pairs import DEFAULT_UNIVERSE
 from ..metrics import metric as _metric
@@ -132,11 +132,31 @@ def robust_rank(rows: list[dict], flat: bool = True) -> list[dict]:
     return sorted(rows, key=key, reverse=True)
 
 
+def book_spec(account: str) -> dict:
+    """A book's own profile / bar / source / universe — the same resolution
+    run_backtest --account uses, so the sweep scores the data the book trades
+    (multiasset is stocks + bonds, not the FX majors the default sweep sees)."""
+    book = (fx_book.load_state(account) if fx_book.account_exists(account)
+            else cfg.ACCOUNTS.get(account))
+    if not book:
+        raise SystemExit(f"unknown FX account {account!r}")
+    source = feeds.resolve_source(book.get("source"), None)
+    prof = book.get("profile") or "balanced"
+    return {"profile": prof, "bar": book.get("bar") or "1d", "source": source,
+            "symbols": list(book.get("symbols") or feeds.default_universe(source, prof))}
+
+
 def run(profile_name: str, *, synthetic: bool, quick: bool, train_frac: float,
-        bar: str | None, flat: bool) -> dict:
+        bar: str | None, flat: bool, account: str | None = None) -> dict:
+    spec = book_spec(account) if account else None
+    if spec:
+        profile_name = spec["profile"]
     base = cfg.profile(profile_name)
-    symbols = list(DEFAULT_UNIVERSE)
-    if synthetic:
+    symbols = spec["symbols"] if spec else list(DEFAULT_UNIVERSE)
+    if spec:
+        panel = feeds.load(symbols, synthetic=synthetic, interval=bar or spec["bar"],
+                           source=spec["source"], use_cache=True)
+    elif synthetic:
         panel = fx_data.synthetic_panel(symbols)
     else:
         panel = fx_data.load_panel(symbols, cfg.START, use_cache=True,
@@ -169,9 +189,40 @@ def run(profile_name: str, *, synthetic: bool, quick: bool, train_frac: float,
         over = {k: r[k] for k in ("entry_threshold", "exit_threshold", "min_hold_bars")}
         r["test"] = score(test, base, over, weights=w_test)
 
-    return {"profile": profile_name, "synthetic": synthetic, "bar": bar or base.bar,
+    return {"profile": profile_name, "account": account, "synthetic": synthetic,
+            "bar": bar or (spec["bar"] if spec else base.bar),
             "train_frac": train_frac, "symbols": sorted(panel),
-            "rows": ranked}
+            "rows": ranked, "verdict": verdict(ranked)}
+
+
+def _is_off(r: dict) -> bool:
+    return (r["entry_threshold"] == 0 and r["exit_threshold"] == 0
+            and r["min_hold_bars"] == 0)
+
+
+def verdict(ranked: list[dict]) -> dict:
+    """The adoption rule, fixed BEFORE results are seen.
+
+    Only ONE row is eligible: the top of the train ranking. Choosing among test
+    scores would turn the held-out slice into a second training set. Adopt it
+    only if it beats the current knobs-off policy out of sample on BOTH Sharpe
+    and total return; otherwise keep the knobs off — fewer trades alone is not
+    an improvement if returns fall with them."""
+    chosen = ranked[0]
+    off = next((r for r in ranked if _is_off(r)), None)
+    knobs = {k: chosen[k] for k in ("entry_threshold", "exit_threshold", "min_hold_bars")}
+    if off is None or chosen is off:
+        return {"adopt": False, "chosen": knobs,
+                "reason": "train ranking already prefers knobs off"}
+    te, base = chosen["test"], off["test"]
+    better = (te["sharpe"] > base["sharpe"]
+              and te["total_return"] > base["total_return"])
+    return {"adopt": bool(better), "chosen": knobs,
+            "test_sharpe": te["sharpe"], "off_test_sharpe": base["sharpe"],
+            "test_return": te["total_return"], "off_test_return": base["total_return"],
+            "test_turnover": te["turnover"], "off_test_turnover": base["turnover"],
+            "reason": ("beats knobs-off out of sample on Sharpe AND return"
+                       if better else "does NOT beat knobs-off out of sample")}
 
 
 def report(res: dict, top: int = 12) -> str:
@@ -179,7 +230,7 @@ def report(res: dict, top: int = 12) -> str:
     if res["synthetic"]:
         out.append("⚠ SYNTHETIC DATA — pipeline test only. These values must NOT "
                    "be adopted as live settings (invariant #5).")
-    out.append(f"profile={res['profile']} bar={res['bar']} "
+    out.append(f"account={res.get('account') or '-'} profile={res['profile']} bar={res['bar']} "
                f"symbols={len(res['symbols'])} train={res['train_frac']:.0%}")
     head = (f"{'entry':>6}{'exit':>6}{'hold':>5} | {'trSharpe':>9}{'trCost':>8}"
             f"{'trHold':>7} | {'teSharpe':>9}{'teRet':>8}{'teCost':>8}{'teDD':>7}{'teHold':>7}")
@@ -195,12 +246,26 @@ def report(res: dict, top: int = 12) -> str:
                    f"{tr['median_hold']:7.1f} | {te['sharpe']:9.2f}{te['total_return']*100:7.1f}%"
                    f"{te['cost']*100:7.2f}%{te['max_drawdown']*100:6.1f}%"
                    f"{te['median_hold']:7.1f}{tag}")
+    v = res.get("verdict")
+    if v:
+        out.append("")
+        out.append(f"VERDICT: {'ADOPT' if v['adopt'] else 'KEEP KNOBS OFF'} {v['chosen']} — "
+                   f"{v['reason']}")
+        if "test_sharpe" in v:
+            out.append(f"  held-out Sharpe {v['test_sharpe']:.2f} vs {v['off_test_sharpe']:.2f} off; "
+                       f"return {v['test_return']:+.1%} vs {v['off_test_return']:+.1%}; "
+                       f"turnover {v['test_turnover']:.0f}x vs {v['off_test_turnover']:.0f}x")
+        if res["synthetic"]:
+            out.append("  (synthetic — this verdict is a pipeline check, never a live setting)")
     return "\n".join(out)
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Sweep the FX holding-policy knobs")
     ap.add_argument("--profile", default="balanced", choices=cfg.profile_names())
+    ap.add_argument("--account", default=None, choices=list(cfg.ACCOUNTS),
+                    help="sweep THIS book: its own profile, bar, source and "
+                         "universe (overrides --profile)")
     ap.add_argument("--bar", default=None, help="override the bar interval (e.g. 60m)")
     ap.add_argument("--train", type=float, default=0.7, help="train fraction")
     ap.add_argument("--quick", action="store_true", help="tiny grid (smoke test)")
@@ -211,7 +276,8 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     res = run(args.profile, synthetic=args.synthetic, quick=args.quick,
-              train_frac=args.train, bar=args.bar, flat=not args.peak)
+              train_frac=args.train, bar=args.bar, flat=not args.peak,
+              account=args.account)
     print(report(res))
     if args.json:
         with open(args.json, "w") as f:

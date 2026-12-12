@@ -14,6 +14,11 @@ name: FX Holding-Policy Sweep (manual)
 on:
   workflow_dispatch:
     inputs:
+      account:
+        description: "Sweep a BOOK on its own universe/bar/source/profile (overrides profile + bar)"
+        type: choice
+        options: [none, matt, partner, multiasset, daytrader]
+        default: none
       profile:
         description: "Risk profile to sweep"
         type: choice
@@ -36,13 +41,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: fx-policy-sweep-${{ inputs.profile }}
+  group: fx-policy-sweep-${{ inputs.account }}-${{ inputs.profile }}
   cancel-in-progress: false
 
 jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # What this run is ABOUT — the book if one was chosen, else the profile.
+      TAG: ${{ inputs.account != 'none' && inputs.account || inputs.profile }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -59,15 +67,16 @@ jobs:
         run: |
           python -m trading_algo.forex.policy_sweep \
             --profile "${{ inputs.profile }}" \
+            ${{ inputs.account != 'none' && format('--account {0}', inputs.account) || '' }} \
             --train "${{ inputs.train }}" \
             ${{ inputs.bar != '' && format('--bar {0}', inputs.bar) || '' }} \
             ${{ inputs.quick && '--quick' || '' }} \
-            --json "sweep_${{ inputs.profile }}.json" | tee sweep.txt
+            --json "sweep_${TAG}.json" | tee sweep.txt
       - name: Summarise on the run page
         if: always()
         run: |
           {
-            echo '## FX holding-policy sweep — `${{ inputs.profile }}`'
+            echo "## FX holding-policy sweep — \`${TAG}\`"
             echo
             echo 'Fit on the train slice, every row re-scored on the untouched remainder.'
             echo 'Ranked by the WORST Sharpe in each combination'"'"'s neighbourhood, so a'
@@ -80,8 +89,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: fx-policy-sweep-${{ inputs.profile }}
+          name: fx-policy-sweep-${{ env.TAG }}
           path: |
-            sweep_${{ inputs.profile }}.json
+            sweep_${{ env.TAG }}.json
             sweep.txt
           if-no-files-found: warn
+          # The August sweep's evidence expired before anyone recorded it.
+          retention-days: 90
