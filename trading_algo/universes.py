@@ -32,7 +32,7 @@ US_STOCKS = [
     "INTU", "WFC", "PM", "AMGN", "IBM", "GE", "CAT", "NOW", "GS", "ISRG",
     "SPGI", "HON", "AXP", "BKNG", "NEE", "LOW", "UNP", "RTX", "PFE", "AMAT",
     "BA", "COP", "BLK", "DE", "ELV", "SYK", "MDT", "LMT", "PLD", "ADI",
-    "MDLZ", "GILD", "MMC", "REGN", "VRTX", "CB", "SBUX", "MU", "C", "ADP",
+    "MDLZ", "GILD", "MRSH", "REGN", "VRTX", "CB", "SBUX", "MU", "C", "ADP",
     "SCHW", "BMY", "SO", "ZTS", "CI", "MO", "DUK", "BSX", "TJX", "PGR",
 ]
 
@@ -53,12 +53,12 @@ FTSE = [
     "AZN.L", "SHEL.L", "HSBA.L", "ULVR.L", "BP.L", "RIO.L", "GSK.L", "DGE.L",
     "BATS.L", "GLEN.L", "REL.L", "RR.L", "LSEG.L", "NG.L", "BARC.L", "LLOY.L",
     "NWG.L", "PRU.L", "CPG.L", "AAL.L", "BA.L", "VOD.L", "TSCO.L", "NXT.L",
-    "AHT.L", "EXPN.L", "IMB.L", "SSE.L", "ANTO.L", "STAN.L", "FLTR.L", "AV.L",
+    "EXPN.L", "IMB.L", "SSE.L", "ANTO.L", "STAN.L", "AV.L",
     "LGEN.L", "IHG.L", "RKT.L", "SGE.L", "INF.L", "WTB.L", "SMIN.L", "BNZL.L",
     "RTO.L", "ITRK.L", "DCC.L", "MNDI.L", "ADM.L", "PSON.L", "SVT.L", "UU.L",
-    "ENT.L", "AUTO.L", "HLN.L", "PSN.L", "BDEV.L", "TW.L", "LAND.L", "SGRO.L",
+    "ENT.L", "AUTO.L", "HLN.L", "PSN.L", "BTRW.L", "TW.L", "LAND.L", "SGRO.L",
     "BKG.L", "CCH.L", "CNA.L", "FRES.L", "KGF.L", "SBRY.L", "JD.L", "WEIR.L",
-    "PHNX.L", "HIK.L", "SDR.L", "RMV.L", "BEZ.L", "MRO.L",
+    "SDLF.L", "HIK.L", "SDR.L", "RMV.L", "BEZ.L", "MRO.L",
 ]
 
 
