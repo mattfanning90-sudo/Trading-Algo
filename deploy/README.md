@@ -137,13 +137,30 @@ Railway are a parallel copy: what they do changes nothing on GitHub.
 To re-run the report:
 `railway ssh --service worker -- python -m trading_algo.worker.history --since 2026-12-07`.
 
+## The switch (done 2026-12-19, 13:20–13:35 UTC, a Saturday)
+
+- PR #110 merged to `main` (`36e61bb`); it changed no `state/` file. The five book workflows are
+  disabled. `pre-railway` tags `main` just before.
+- The trial books were exported first (Matt's Mac: `~/Trading-Algo-backups/2026-12-19-railway-trial`),
+  then `gitsync bootstrap --replace` loaded `main`'s 8 books. An export compared identical to `main`.
+- Worker log: "leader acquired; mode=live; jobs=…,gitsync". The nightly push was run once by hand:
+  commit `6cbafac`, and a fresh export compared identical to it. Audit of the live books: 0 errors,
+  11 warnings, the same as on GitHub.
+- `publish-site.yml` ran once by hand; the Pages site shows its data date and links to the live site.
+
+**Deploys.** `web` and `worker` are connected to this repo's `main`. A merge that touches a watched
+path (listed above) redeploys them; the worker finishes its current job first. Railway marks other
+commits "SKIPPED", including the nightly one. To deploy anyway, for example after changing a
+variable with `--skip-deploys`: `railway redeploy --service worker --from-source`.
+
 ## The nightly push to GitHub
 
 At 23:45 UTC the worker commits the books to `main` (`chore(state): nightly export from Railway
 [skip ci]`). It signs in with a **deploy key**: an SSH key that opens this one repository and nothing
 else ([GitHub docs](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)).
 The public half is on the repo as "Railway worker nightly state push" (write access); the private half
-exists only in the worker's `GITHUB_DEPLOY_KEY_SECRET`. It has no expiry date.
+exists only in the worker's `GITHUB_DEPLOY_KEY_SECRET`. It has no expiry date, but it was added with the
+`gh` command line tool: signing that tool out of GitHub in your account settings deletes the key too.
 
 - **To cancel it:** `gh repo deploy-key list`, then `gh repo deploy-key delete <id>`. Pushes stop at once.
 - **To replace it:** make a new pair with `ssh-keygen -t ed25519`, add the public half with

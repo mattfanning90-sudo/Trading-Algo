@@ -922,7 +922,9 @@ Railway CLI flags below were written against `railway 5.74.0`. Check each with `
 - [ ] **Step 5: Measure cost.** From Railway's usage page (Matt reads it if the CLI can't), take the trial week's spend and turn it into a monthly estimate.
 - [ ] **Step 6: Write the trial note and report to Matt.** Write `…-trial.md` with: the punctuality table, the `TRIAL PASS`/failure lines, Yahoo errors, peak memory, the cost estimate, the ASX half-day finding, and the rehearsal result. Commit it, then report to Matt in plain English (AC9). Ask for the switch only if everything passed.
 
-### Task 20: The switch — **needs Matt's go**
+### Task 20: The switch — **done 2026-12-19** (go: "Do it all yourself")
+
+What was done is recorded in `deploy/README.md`. Two differences from the steps below: the worker signs in with a one-repo deploy key instead of a personal token, and the Tiingo and alert keys are not set.
 
 - [ ] **Step 1: Matt's go** (recorded in `deploy/README.md`), then merge and push. Merge `feat/railway-hosting` to `main` and push (CLAUDE.md: ask before pushing; this go covers it).
 - [ ] **Step 2: Stop GitHub writing books.** `for w in paper-trade fx-paper day-paper fx-swarm monthly-report; do gh workflow disable $w.yml; done`. Commit the removal of their `schedule:` blocks (the files stay, for the way back). Wait until `gh run list --status in_progress` shows none of the five.

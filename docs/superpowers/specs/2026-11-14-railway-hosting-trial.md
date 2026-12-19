@@ -3,7 +3,7 @@
 Trial: 2026-12-07 to 2026-12-18 (10 weekdays; the plan asked for at least 3). Checked 2026-12-19.
 Plan: Task 19. Design: §5.7 step 3 and AC9.
 
-**Result: every check passed.** The switch (Task 20) still needs Matt's go.
+**Result: every check passed.** Matt gave the go for the switch (Task 20) on 2026-12-19.
 
 | Check | Needed | Found |
 |---|---|---|
@@ -16,7 +16,8 @@ Plan: Task 19. Design: §5.7 step 3 and AC9.
 | Way back | carries on from an export | yes (below) |
 | Cost | measured | US$1.69 over 13.1 days, about **US$4 a month** |
 
-`worker.history --since 2026-12-07` ends with `TRIAL PASS`.
+`worker.history --since 2026-12-07` ends with `TRIAL PASS`. Its full output is in
+`2026-11-14-railway-hosting-trial-runs.txt`, because the switch empties the run history.
 
 Not covered: `swarm` and `monthly_report` run on the 1st of the month, so neither ran in the trial.
 The daily check-ins the plan describes were not done; everything was read in one go on 2026-12-19
