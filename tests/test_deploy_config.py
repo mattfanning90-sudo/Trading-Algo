@@ -25,7 +25,8 @@ def test_dockerfile_shape():
     assert "FROM python:3.11-slim" in d
     assert "--no-install-recommends tzdata git openssh-client tini" in d
     assert "WORKDIR /app" in d
-    assert "pip install --no-cache-dir -r requirements.txt" in d
+    assert "COPY requirements.txt deploy/constraints.txt ./" in d
+    assert "pip install --no-cache-dir -r requirements.txt -c constraints.txt" in d
     assert "COPY . ." in d
     assert "ENV PYTHONUNBUFFERED=1" in d
     assert 'ENTRYPOINT ["tini", "--"]' in d
@@ -69,3 +70,24 @@ def test_no_legacy_railway_config_files():
                          capture_output=True, text=True, check=True).stdout.split("\n")
     names = {Path(p).name for p in out if p}
     assert "railway.json" not in names and "railway.toml" not in names
+
+
+def _pins() -> dict[str, str]:
+    lines = [ln.split("#")[0].strip() for ln in _read("deploy/constraints.txt").splitlines()]
+    return dict(ln.split("==") for ln in lines if ln)   # a line that is not name==x fails here
+
+
+def test_every_library_the_app_names_is_pinned_to_an_exact_version():
+    """A deploy used to install whatever was newest that day, so a change to a
+    document could change how the live books behave."""
+    import re
+    pins = {name.lower() for name in _pins()}
+    named = [re.split(r"[\[<>=]", ln)[0].strip().lower()
+             for ln in _read("requirements.txt").splitlines()
+             if ln.strip() and not ln.startswith("#")]
+    assert named and set(named) <= pins, set(named) - pins
+
+
+def test_the_tests_and_the_public_site_use_the_live_versions():
+    for wf in ("ci.yml", "publish-site.yml"):
+        assert "PIP_CONSTRAINT: deploy/constraints.txt" in _read(f".github/workflows/{wf}"), wf

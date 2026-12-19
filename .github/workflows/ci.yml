@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+# Every pip install below gets the versions the live worker runs.
+env:
+  PIP_CONSTRAINT: deploy/constraints.txt
+
 # Only the newest commit on a ref is worth checking: when you push again, the
 # superseded run is cancelled instead of sitting in the queue behind the one you
 # actually care about. Each job here is ~7 minutes across 7 jobs, so a few rapid
