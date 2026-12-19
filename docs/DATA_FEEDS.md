@@ -213,11 +213,20 @@ risk policy should not be changeable by a stray flag on one run.
 
 ## Known data issues (observed, not yet diagnosed)
 
-- **Four universe symbols return no data** (Yahoo, 2026-10-13): `MMC` (US) and
-  `BDEV.L`, `PHNX.L`, `AHT.L` (FTSE) — "possibly delisted; no timezone found".
-  `data.load_region` drops them and raises the `dead_tickers` alert; the fix is
-  to update `trading_algo/universes.py` (renamed or delisted names), not to
-  accept a smaller universe.
+- **Five dead share codes, fixed 2026-12-20** in `trading_algo/universes.py`. Yahoo
+  returned nothing for the first four; `FLTR.L` still returned one stray day
+  (2026-07-31), so the `dead_tickers` alert never named it.
+
+  | Was | Now | Why |
+  |---|---|---|
+  | `MMC` | `MRSH` | [symbol changed 14 Jan 2026](https://www.marsh.com/en/corp/about/news/marsh-mclennan-to-change-nyse-symbol-to-mrsh.html), same company; prices back to 2012 |
+  | `BDEV.L` | `BTRW.L` | [Barratt Redrow](https://en.wikipedia.org/wiki/Barratt_Redrow), renamed Oct 2024; prices back to 2012 |
+  | `PHNX.L` | `SDLF.L` | [Phoenix Group became Standard Life](https://www.londonstockexchange.com/discover/news-and-insights/london-stock-exchange-celebrates-standard-lifes-name-change-phoenix-group), 2 Mar 2026; prices back to 2012 |
+  | `AHT.L` | removed | Ashtead became Sunbelt Rentals, moved its main listing to New York in Mar 2026 and [left the FTSE 100](https://www.twelfthmagpie.com/2026/03/09/ex-ftse-100-stock-ashtead-group-is-now-sunbelt-rentals-its-share-price-is-rising/) (secondary source) |
+  | `FLTR.L` | removed | Flutter [left the London exchange on 3 Aug 2026](https://www.investegate.co.uk/announcement/rns/flutter-entertainment-cdi---fltr/flutter-completes-lse-delisting/9700686) |
+
+  Removing two names that left makes the UK backtest slightly more
+  survivorship-biased, like every static list here; F1 is the real fix.
 - **US prices stopped advancing after 7 Oct 2026** (seen by the Mac home screen
   on 2026-10-10, from `main` at 150b2c6). The FULL book's US and FTSE sleeves
   last priced on 2026-10-07 while its ASX sleeve moved the date label on to

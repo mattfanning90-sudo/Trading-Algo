@@ -39,7 +39,7 @@ project was set up, the trial, the switch from GitHub, and the way back. Design:
   | web | `SITE_PASSWORD` | Claude | generated, 24 random characters, never displayed (Matt reads it himself, below) |
   | worker | `GITHUB_DEPLOY_KEY_SECRET` | Claude, at the switch | base64 of the private half of the nightly-push key (below) |
   | worker, web | `TIINGO_API_SECRET` | Matt, when he wants it | not set (see below) |
-  | worker | `ALERT_WEBHOOK_URL` | Matt, when he wants it | not set: until it is, the worker sends **no outside alerts** |
+  | worker | `ALERT_WEBHOOK_URL` | Matt, when he wants it | not set: until it is, the worker sends **no outside alerts**. Slack, Discord and ntfy.sh addresses all work |
   | worker | `GITHUB_TOKEN` | nobody | unused (the key wins if both are set) |
 
   The project file declares every one of these as `preserve()`, so a later `railway config apply`
@@ -168,6 +168,30 @@ exists only in the worker's `GITHUB_DEPLOY_KEY_SECRET`. It has no expiry date, b
   delete both local files.
 - GitHub's own identity is pinned in `gitsync.py` (`GITHUB_HOST_KEY`). If GitHub ever changes it, the
   push fails with "Host key verification failed": copy the new one from `https://api.github.com/meta`.
+
+## Library versions
+
+`deploy/constraints.txt` pins every library to the exact version the live worker runs. The image, CI
+and the Pages build all install from it, so a deploy never picks up a new version by itself and the
+tests run on what is live. `requirements.txt` still says what is needed.
+
+- **To upgrade:** change the line in `deploy/constraints.txt`, let CI pass, merge (that redeploys).
+  Dependabot is set to propose this weekly.
+- **To match your own machine:** `pip install -r requirements.txt -c deploy/constraints.txt`.
+
+## Opening cash (one-off, for the books opened 2026-11-13)
+
+The audit compares each book's cash with its trade record. It needs the cash the book opened with;
+new books store it, these four did not, so it used today's exchange rate and reported a moved rate as
+missing cash. After the code that reads `opening_cash` is deployed, and when no job is running or due:
+
+1. Back up: `railway ssh --service worker -- python -m trading_algo.state_io export --to /tmp/before-opening-cash`,
+   and confirm last night's commit to `main` is there.
+2. Check, writing nothing: `railway ssh --service worker -- python scripts/record_opening_cash.py`.
+   It refuses a book whose trade record does not explain its cash.
+3. Write: the same with `--apply`. **To reverse:** the same with `--undo`, which restores the books exactly.
+
+Older code ignores the extra number, so rolling the code back does not need the undo.
 
 ## Safety rules (from the build's reviews)
 

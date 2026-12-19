@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import argparse
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import calendars
@@ -28,7 +28,7 @@ from . import paper_trade
 from .config import ALLOCATIONS
 from .regions import get_region
 
-_WAKE_BUFFER = timedelta(minutes=15)  # run a little after the close
+_WAKE_BUFFER = calendars.SETTLE  # run once the close is settled
 
 
 def run_once(account: str, synthetic: bool = False) -> None:

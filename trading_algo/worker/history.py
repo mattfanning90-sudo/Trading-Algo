@@ -161,10 +161,15 @@ def job_health(conn, now: datetime, jobs: list[str] | None = None) -> list[dict]
 
 
 def recent_runs(conn, limit: int = 200) -> list[dict]:
-    """Newest first, without the log (up to 200k chars each); see ``run_log``."""
+    """Newest first, without the log (up to 200k chars each); see ``run_log``.
+
+    The newest ``limit`` runs plus EVERY monthly report: its log is the report,
+    and ``limit`` covers little more than a week."""
     rows = conn.execute(
         "SELECT id, job, slot, started_at, finished_at, status, verdict, manual FROM job_runs "
-        "ORDER BY slot DESC, id DESC LIMIT %s", (limit,)).fetchall()
+        "WHERE job = 'monthly_report' OR id IN "
+        "(SELECT id FROM job_runs ORDER BY slot DESC, id DESC LIMIT %s) "
+        "ORDER BY slot DESC, id DESC", (limit,)).fetchall()
     return [{"id": i, "job": j, "slot": s, "started_at": st, "finished_at": f,
              "delay_minutes": _delay(s, st), "status": status, "verdict": v, "manual": bool(m)}
             for i, j, s, st, f, status, v, m in rows]

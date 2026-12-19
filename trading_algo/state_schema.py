@@ -105,6 +105,8 @@ def _validate_sleeve(key: str, sleeve) -> list[str]:
         errs.append(f"{tag} missing string 'currency'")
     if not _is_number(sleeve.get("cash")):
         errs.append(f"{tag} 'cash' must be a number")
+    if not _is_number(sleeve.get("opening_cash", 0.0)):
+        errs.append(f"{tag} 'opening_cash' must be a number")
     positions = sleeve.get("positions")
     if not isinstance(positions, dict):
         errs.append(f"{tag} 'positions' must be an object")

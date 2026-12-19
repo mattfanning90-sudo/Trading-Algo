@@ -14,8 +14,6 @@ from __future__ import annotations
 import argparse
 import os
 
-import pandas as pd
-
 from . import attribution
 from . import config as cfg
 from . import metrics
@@ -37,10 +35,7 @@ def _annualised(equity_history: list) -> dict:
                 "sharpe_label": "Sharpe"}
     ppy = metrics.periods_per_year(rets.index)
     vol = metrics.annualised_vol(rets, periods_per_year=ppy)
-    equity = pd.Series([float(v) for _, v in equity_history],
-                       index=pd.to_datetime([d for d, _ in equity_history])
-                       ).sort_index()
-    mdd = metrics.max_drawdown(equity).value
+    mdd = metrics.max_drawdown(attribution.equity_series(equity_history)).value
     sr = metrics.sharpe(rets, periods_per_year=ppy, risk_free=cfg.RISK_FREE)
     return {"ann_vol": vol, "max_drawdown": mdd,
             "sharpe": round(sr.value, 2) if vol > 0 else None,
