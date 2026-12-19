@@ -48,7 +48,7 @@ DEPLOY_KEY = "GITHUB_DEPLOY_KEY_SECRET"
 GITHUB_HOST_KEY = ("github.com ssh-ed25519 "
                    "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl")  # pragma: allowlist secret
 _KEY_DIR = "gitsync-ssh-"
-DEFAULT_WORKDIR = "/tmp/trading-algo-repo"
+DEFAULT_WORKDIR = "/tmp/trading-algo-repo"  # nosec B108 - the worker container has one user
 COMMIT_MESSAGE = "chore(state): nightly export from Railway [skip ci]"
 ATTEMPTS = 3
 _IDENTITY = ["-c", "user.name=trading-algo-worker",

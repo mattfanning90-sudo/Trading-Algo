@@ -181,7 +181,7 @@ def export_dir(dst: str) -> dict[str, int]:
             text = pg_store.doc_text(conn, key)
             assert text is not None
             docs_out.append((key, text))
-        rows = conn.execute(f"SELECT {', '.join(cols)} FROM job_runs ORDER BY id").fetchall()
+        rows = conn.execute(f"SELECT {', '.join(cols)} FROM job_runs ORDER BY id").fetchall()  # nosec B608 - cols is the literal list above
     for store, account, state in books_out:
         prefix = BOOK_STORES[store]
         storage.atomic_write_json(os.path.join(dst, f"{prefix}{account}.json"), state)

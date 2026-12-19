@@ -75,7 +75,7 @@ PRUNE_FX_CACHE = Step(("find", "trading_algo/forex/.cache", "-mtime", "+7", "-de
                       best_effort=True)
 
 MODELS_DIR = "trading_algo/forex/models"
-REPORT_DIR = "/tmp/reports"
+REPORT_DIR = "/tmp/reports"  # nosec B108 - the worker container has one user
 
 
 def build_jobs(python: str = sys.executable) -> dict[str, Job]:
