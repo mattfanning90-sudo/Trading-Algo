@@ -130,7 +130,10 @@ The trial starts with the first scheduled job, the daytrader at **2026-12-07 00:
 Monday, Sydney). GitHub Actions keeps running the real books throughout, so the trial books on
 Railway are a parallel copy: what they do changes nothing on GitHub.
 
-Each morning (Sydney time) during the trial:
+**Trial result (checked 2026-12-19): every check passed.** Details, cost and the rehearsed way back:
+`docs/superpowers/specs/2026-11-14-railway-hosting-trial.md`.
+
+To re-run the report:
 `railway ssh --service worker -- python -m trading_algo.worker.history --since 2026-12-07`.
 
 ## Safety rules (from the build's reviews)
