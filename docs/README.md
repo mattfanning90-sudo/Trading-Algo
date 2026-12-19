@@ -41,10 +41,10 @@ owned by that piece of work · *record* = a finished plan/spec, true when writte
 ## Active work
 | Doc | Status | Purpose |
 |---|---|---|
-| `HANDOFF_2026-09-24.md` | active | Resume point for the measurement-truth block |
-| `superpowers/specs/2026-09-24-measurement-truth-design.md` | active (header says "pending implementation plan"; the plan below is executing) | Measurement-truth design |
-| `superpowers/plans/2026-09-24-measurement-truth.md` | active — owned by that block | 27-task plan; its **Progress** section near the top is the part to read |
-| `superpowers/specs/2026-10-09-mac-dashboard-design.md` | active — **start at its "Resume here" block** | Mac app umbrella design (D0, A, B, C, D) and §11 the modern screens |
+| `HANDOFF_2026-09-24.md` | record — the block merged 2026-11-13 | Measurement-truth handoff, with the headline results |
+| `superpowers/specs/2026-09-24-measurement-truth-design.md` | built — merged 2026-11-13 | Measurement-truth design |
+| `superpowers/plans/2026-09-24-measurement-truth.md` | done except Task 27 steps 5–6 (blocked on point-in-time membership data) | 27-task plan; read its **Progress** section |
+| `superpowers/specs/2026-10-09-mac-dashboard-design.md` | screens active, Mac app **retired 2026-11-14** (the website replaced it) | Umbrella design (D0, A, B, C, D) and §11 the modern screens |
 | `superpowers/specs/2026-11-14-railway-hosting-design.md` | live since 2026-12-19 | Railway hosting, piece 1; pieces 2–4 (real-time, research, chat) not designed |
 | `superpowers/plans/2026-11-14-railway-hosting-piece1.md` | done (Task 20 = the switch) | Piece 1 build plan |
 | `superpowers/specs/2026-11-14-railway-hosting-trial.md` | record | Trial results, cost, rehearsed way back |
@@ -86,7 +86,7 @@ several of these.
 | `../packaging/README.md` | 2026-06 | The old py2app `.app` recipe; never built. The home screen runs via `python -m trading_algo.home` |
 | `EFFICIENCY_REVIEW.md` | 2026-07 | Performance/network review |
 | `CTO_ARCHITECTURE_BENCHMARK.md` | 2026-07 | Architecture benchmark |
-| `../product/ARCHITECTURE_REVIEW.md` | 2026-07 | Backlog build-order review |
+| `../product/ARCHITECTURE_REVIEW.md` | 2026-07 | Backlog build-order review; later statuses are in `../product/backlog/backlog.json` |
 
 ## Product operating model — *current*
 `../product/README.md` (index) · `../product/PROCESS.md` (backlog loop, Definition

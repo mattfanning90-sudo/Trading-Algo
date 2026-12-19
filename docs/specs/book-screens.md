@@ -9,6 +9,9 @@ owner: Matt Fanning
 
 # Modern book screens, phase 1 (Overview + Positions)
 
+> **Update 2026-12-20.** Steps 1a and 1b are live on the public website. The Mac app was
+> retired on 2026-11-14 and the books now run on Railway, not GitHub (`deploy/README.md`).
+
 Phase 1 of §11 of `docs/superpowers/specs/2026-10-09-mac-dashboard-design.md`
 (parts 1–3 approved by Matt on 2026-10-13). The approved look is the v2 mockup
 (`.superpowers/brainstorm/*/content/book-overview-v2.html`, throwaway), as amended

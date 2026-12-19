@@ -107,6 +107,10 @@ metrics** that must not regress. If a guardrail breaches, the **rollback**
 (named in the plan) is executed. Default-off is the rule; a default-on feature
 must justify it (e.g. a data-integrity gate like F7, or a CI gate like F16).
 
+**Merging is the release.** Since 2026-12-19 a merge to `main` that touches the
+trading or website code deploys itself to the live paper books and the public site
+(`deploy/README.md`). A default-off flag is what keeps unfinished work off them.
+
 ## Cadence
 
 * **Weekly grooming** — the four roles critique `proposed`/`researching` items;

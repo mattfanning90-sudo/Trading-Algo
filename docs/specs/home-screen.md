@@ -11,6 +11,10 @@ owner: Matt Fanning
 
 Step 1 of `docs/superpowers/specs/2026-10-09-mac-dashboard-design.md` (v2, §5 B1).
 
+> **Update 2026-12-20.** This screen is now the landing page of the public website, where it
+> reads Postgres and the worker's run history. The Mac app was retired on
+> 2026-11-14 and the books now run on Railway, not GitHub (`deploy/README.md`).
+
 ## Context
 Matt wants to open an app on his Mac each morning and know in seconds **"am I up,
 and is anything wrong?"** The books run on GitHub, so the app must fetch their

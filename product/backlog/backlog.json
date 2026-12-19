@@ -3,7 +3,7 @@
   "meta": {
     "product": "Trading-Algo",
     "description": "Continuous, evidence-graded feature backlog for the multi-region momentum platform. Every item is critiqued by all four roles (see ../roles.md) and carries acceptance criteria + a rollout plan. Generated with the four-lens process in ../PROCESS.md; validated by ../validate.py.",
-    "as_of": "2026-10-13",
+    "as_of": "2026-12-20",
     "invariants_reference": "../../CLAUDE.md#invariants---do-not-break-these"
   },
   "items": [
@@ -275,6 +275,11 @@
           "claim": "TRIGGERED 2026-09-19, and it immediately FAILS its own budget: `full` shows live-vs-backtest tracking error of 733bps against the 200bps budget, and already raises a tracking_error alert that nothing was receiving until the webhook channel landed. Needs investigation - the gate works, the book does not pass it.",
           "source": ".github/workflows/monthly-report.yml; trading_algo/tearsheet.py; trading_algo/paper_trade.py",
           "confidence": "high"
+        },
+        {
+          "claim": "The 733bps tracking error was measured on the book archived on 2026-11-13. The restarted `full` book has not been re-measured; the monthly report job now runs on the Railway worker, first due 2027-01-01.",
+          "source": "docs/HANDOFF_2026-09-24.md; trading_algo/worker/jobs.py (monthly_report)",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -483,6 +488,11 @@
         {
           "claim": "TRIGGERED 2026-09-19: trading_algo.tearsheet has always had its own main()/argparse and no caller. monthly-report.yml now runs it for every equity book on the 1st and uploads the tearsheets as an artifact. Verified against all four live books.",
           "source": ".github/workflows/monthly-report.yml; trading_algo/tearsheet.py; trading_algo/paper_trade.py",
+          "confidence": "high"
+        },
+        {
+          "claim": "Since 2026-12-19 the Railway worker runs the monthly report (03:00 UTC on the 1st). The tearsheets are printed into the run log, which only Matt can read on the Runs page; the files go to a temporary folder that nothing publishes. GitHub kept them as a download, so AC1 needs a new home for the dated file. First run due 2027-01-01.",
+          "source": "trading_algo/worker/jobs.py:78,106-113; .github/workflows/monthly-report.yml (disabled)",
           "confidence": "high"
         }
       ],
@@ -696,6 +706,11 @@
         {
           "claim": "Gap closed at the PANEL level: the per-name gate judges names against each other, so a region where every name freezes on the same day looked healthy to it. load_region now alerts on that case separately.",
           "source": "trading_algo/data.py:_warn_if_stale",
+          "confidence": "high"
+        },
+        {
+          "claim": "The gate does not catch a half-finished trading day. On 2026-12-17 and 12-18 GitHub ran the equity job while the ASX was open and saved that day's price as if the day had ended (2 of 10 runs). Railway avoids it by running at 21:30 UTC, when every market is closed, so it is the timing that protects the book, not the gate.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md; scripts/check_asx_partial_bars.py",
           "confidence": "high"
         }
       ],
@@ -1027,6 +1042,11 @@
           "claim": "TRIGGERED 2026-09-19: --promotion now runs monthly and reports NOT READY for `full` (4 rebalance months of the 6 required). The gate is functioning and correctly withholding; it has still never been exercised against a real order because execution_ibkr has no production caller.",
           "source": ".github/workflows/monthly-report.yml; trading_algo/tearsheet.py; trading_algo/paper_trade.py",
           "confidence": "high"
+        },
+        {
+          "claim": "MEASURED 2026-12-20 on the restarted `full` book: NOT READY, 2 rebalance months of the 6 required (the November restart reset the track record), no DSR/PBO or tracking figure supplied.",
+          "source": "`python -m trading_algo.paper_trade --account full --promotion` on main @ a227c52",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -1253,8 +1273,13 @@
           "confidence": "high"
         },
         {
-          "claim": "AC3 remains UNMET pending one manual step: the ALERT_WEBHOOK_URL repo secret does not exist (gh secret list shows only TIINGO_API_SECRET). Until it is set the webhook channel is a deliberate silent no-op.",
-          "source": "gh secret list, 2026-09-19",
+          "claim": "SUPERSEDED the same day: when this was checked on 2026-09-19 the ALERT_WEBHOOK_URL repo secret did not exist; GitHub shows it was set at 08:05 UTC that day, so alerts could leave GitHub from then on.",
+          "source": "gh secret list, 2026-09-19 and 2026-12-20",
+          "confidence": "high"
+        },
+        {
+          "claim": "REGRESSED 2026-12-19: the books moved to Railway, where ALERT_WEBHOOK_URL is not set (GitHub will not reveal its stored value). Until Matt adds it to the worker, a breaker halt or failed job shows only on the website and in the logs, so AC3 is UNMET. No code is needed: config.NOTIFY_CHANNEL is already \"webhook\".",
+          "source": "deploy/README.md (variables table); trading_algo/config.py:350",
           "confidence": "high"
         }
       ],
@@ -1461,8 +1486,13 @@
           "confidence": "high"
         },
         {
-          "claim": "The FALLBACK itself is still inert: DATA_FALLBACK_SOURCE is None and data.register_fallback has no production caller, so _try_fallback always returns None. A TIINGO_API_SECRET repo secret exists with zero code references - a candidate source, or a credential to revoke.",
-          "source": "trading_algo/config.py; trading_algo/data.py; gh secret list 2026-09-19",
+          "claim": "The FALLBACK is wired since 2026-09-19 (983ec2f): DATA_FALLBACK_SOURCE is \"tiingo\". It covers US listings only, so ASX, FTSE and TSX still have no second source, and its prices have not been compared with Yahoo's (AC3).",
+          "source": "trading_algo/tiingo_data.py; trading_algo/config.py:373; trading_algo/data.py",
+          "confidence": "high"
+        },
+        {
+          "claim": "INACTIVE since 2026-12-19: the GitHub jobs had TIINGO_API_SECRET, the Railway worker does not, and without it the fallback silently does nothing. All 250 trial runs finished on Yahoo alone, with 6 rate-limit notices (HTTP 429).",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md; deploy/README.md (variables table)",
           "confidence": "high"
         }
       ],
@@ -2064,13 +2094,18 @@
           "confidence": "high"
         },
         {
-          "claim": "Two known artefacts (a fixed-dollar crypto spread and a drawdown breaker whose high-water mark never resets) are still in the code and distort every FX backtest, so the September sweep ran with them. With both corrected the agents' gross Sharpe is near zero.",
-          "source": "docs/FULL_SYSTEM_REVIEW_2026-09.md section 12 items 3-4 and section 15",
+          "claim": "The September sweep ran with two artefacts that distort every FX backtest. The drawdown breaker's high-water mark is fixed (00f64b2, 2026-10-14); crypto's spread is still modelled as a fixed dollar amount. With both corrected the agents' gross Sharpe is near zero.",
+          "source": "docs/FULL_SYSTEM_REVIEW_2026-09.md section 12 items 3-4 and section 15; trading_algo/forex/fx_config.py REVIEW_NOTICE",
           "confidence": "medium"
         },
         {
           "claim": "MEASURED 2026-10-13: costs paid against the result since inception: matt A$85.15 against a A$270.53 loss, partner A$49.89 against A$176.90 down, multiasset A$144.95 against a A$267.06 gain.",
           "source": "trading_algo/dashboard/fx_api.py:build_fx_snapshot on state/fx_state_*.json and state/paper_state_*.json on main @ d573791 (2026-10-13)",
+          "confidence": "high"
+        },
+        {
+          "claim": "RE-MEASURED 2026-12-20 on the books restarted 2026-11-13: multiasset still holds a median 6 bars against a 57-bar horizon (16 of 18 round trips cut short). matt and partner are not flagged, on only 9 and 7 bars of history. The October figures above are from the archived books.",
+          "source": "`python -m trading_algo.verify` on main @ a227c52",
           "confidence": "high"
         }
       ],
@@ -2179,6 +2214,11 @@
           "claim": "Shut sessions are already trimmed from the candidate universe before compute_targets and frozen, not flattened; a stale bar on an open session is not.",
           "source": "trading_algo/forex/sessions.py; CLAUDE.md (forex/sessions.py)",
           "confidence": "medium"
+        },
+        {
+          "claim": "RE-MEASURED 2026-12-20: still happening on the restarted books. Since 2026-11-13, 3 position changes at an unchanged price on daytrader and 2 on multiasset.",
+          "source": "`python -m trading_algo.verify` on main @ a227c52",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -2275,7 +2315,7 @@
       "epic": "statistical-validity",
       "status": "proposed",
       "owner_role": "product_owner",
-      "problem": "The four FX books have no demonstrated edge (their agents' cost-corrected backtest Sharpe is near zero, and the search for better settings finds nothing beyond luck), yet they trade every day with no rule for when they would stop or what would justify continuing. daytrader in particular pays costs about equal to its whole loss and is not even run on its designed schedule. The money is paper, so the cost is a track record that cannot teach anything and numbers that are easy to misread.",
+      "problem": "The four FX books have no demonstrated edge (their agents' cost-corrected backtest Sharpe is near zero, and the search for better settings finds nothing beyond luck), yet they trade every day with no rule for when they would stop or what would justify continuing. daytrader in particular pays costs about equal to its whole loss, and since 2026-12-19 it runs on its full hourly schedule, which means about four times the trading. The money is paper, so the cost is a track record that cannot teach anything and numbers that are easy to misread.",
       "hypothesis": "If each FX book gets an explicit keep/pause rule with a pre-registered re-entry test (corrected costs, hold-out net Sharpe > 0, DSR at the true trial count), books with no edge stop accruing paper losses while the learning goal continues on recorded decisions. The rule is falsified if a paused book's shadow decisions would have earned a positive net return over the pause.",
       "evidence": [
         {
@@ -2299,13 +2339,23 @@
           "confidence": "high"
         },
         {
-          "claim": "daytrader's hourly job has run only 2-6 of its 23 scheduled weekday slots since September, because GitHub skips scheduled runs, so the book is not run as designed.",
+          "claim": "On GitHub, daytrader's hourly job ran only 2-6 of its 23 scheduled weekday slots from September, because GitHub skips scheduled runs. Fixed by the move to Railway (F27).",
           "source": "GitHub Actions run history for .github/workflows/day-paper.yml (cron 7 0-22 * * 1-5), recorded 2026-10-10 in docs/superpowers/plans/2026-09-24-measurement-truth.md (feat/measurement-truth)",
           "confidence": "high"
         },
         {
           "claim": "The September review recommends pausing the FX, crypto and multi-asset books until a corrected-cost backtest shows positive net Sharpe over a hold-out, and stopping daytrader (its loss is 78% cost).",
           "source": "docs/FULL_SYSTEM_REVIEW_2026-09.md section 12 item 15",
+          "confidence": "high"
+        },
+        {
+          "claim": "Run on schedule, daytrader trades about four times as much. Over the same 10 weekdays (2026-12-07 to 12-18), from the same start: Railway ran 230 times, made 817 trades and stood at -3.1%; GitHub made 189 and stood at -1.8%. Caveat: ten days is not evidence about the strategy.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md",
+          "confidence": "high"
+        },
+        {
+          "claim": "RE-MEASURED 2026-12-20, since the restart on 2026-11-13: daytrader is down A$188.42 after A$174.31 of costs, multiasset down A$54.64 (costs A$24.96), matt up A$144.81 (A$7.33), partner up A$92.60 (A$3.18). Five weeks is too short to show skill.",
+          "source": "trading_algo/dashboard/fx_api.py:build_fx_snapshot on state/ on main @ a227c52",
           "confidence": "high"
         }
       ],
@@ -2418,6 +2468,11 @@
           "claim": "The review's warning: do not raise the vol target or add leverage before this lands.",
           "source": "docs/FULL_SYSTEM_REVIEW_2026-09.md section 12, 'What I would not do'",
           "confidence": "high"
+        },
+        {
+          "claim": "UNCHANGED 2026-12-20: avg_correlation is still 0.6. The restarted FULL book was 53% cash on 2026-12-18; part of that is the US sleeve, which holds nothing by design while its market is below its long-term trend.",
+          "source": "trading_algo/config.py:29; FULL book screen, saved book 2026-12-18",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -2507,7 +2562,7 @@
       "id": "F24",
       "title": "Order sizing always rounds share counts down",
       "epic": "portfolio-mechanics",
-      "status": "proposed",
+      "status": "in_rollout",
       "owner_role": "algo_trader",
       "problem": "paper_trade sizes every order with int(equity * w / price), which always rounds down. At these book sizes the US sleeve loses a large share of its target exposure each month, a silent gap between what the strategy asks for and what the book holds.",
       "hypothesis": "If orders round to the nearest whole share, capped by available cash, most of the lost exposure comes back without breaking invariant 4, measured as the invested-to-target ratio at each rebalance.",
@@ -2521,6 +2576,11 @@
           "claim": "Whole-share truncation loses 16 to 47% of the US sleeve's target every rebalance (graded 'throttle').",
           "source": "docs/FULL_SYSTEM_REVIEW_2026-09.md section 4.2 and section 12 item 11",
           "confidence": "medium"
+        },
+        {
+          "claim": "SHIPPED without the planned flag: orders round to the nearest whole share, capped by cash and by the single-name limit (0caa204, 2026-10-13; live since the books restarted on 2026-11-13). AC1 and AC3 hold. AC2, the US sleeve's invested-to-target ratio, has not been measured. The two entries above describe the old behaviour.",
+          "source": "trading_algo/paper_trade.py:whole_shares; tests/test_paper_trade.py:1917; `python -m trading_algo.verify` on main @ a227c52",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -2578,8 +2638,8 @@
       "dependencies": [],
       "rollout": {
         "mechanism": "feature_flag",
-        "flag": "config.ROUND_NEAREST_SHARE (off by default)",
-        "default_on": false,
+        "flag": "n/a (shipped without a flag)",
+        "default_on": true,
         "stages": [
           {
             "name": "shadow",
@@ -2602,7 +2662,7 @@
             "threshold": "verify check_whole_shares silent"
           }
         ],
-        "rollback": "Flag off; the next rebalance rounds down as today. No stored-format change."
+        "rollback": "Revert 0caa204 (the whole_shares sizing helper); the next rebalance rounds down as before. No stored-format change."
       }
     },
     {
@@ -2722,13 +2782,18 @@
       "evidence": [
         {
           "claim": "MEASURED 2026-10-13: the dead_tickers alert fires on every US and FTSE load: 'MMC: possibly delisted; no timezone found', and likewise AHT.L, BDEV.L and PHNX.L.",
-          "source": "Yahoo download errors on 2026-10-13, raised as the dead_tickers alert in trading_algo/data.py on feat/measurement-truth (not yet on main)",
+          "source": "Yahoo download errors on 2026-10-13, raised as the dead_tickers alert in trading_algo/data.py, then on feat/measurement-truth and on main since 2026-11-13",
           "confidence": "high"
         },
         {
           "claim": "Removing a name changes the backtest universe and its numbers; point-in-time membership (F1) is the proper long-run fix for names leaving an index.",
           "source": "product/backlog/backlog.json F1; docs/research/COMBATING_BACKTEST_BIAS.md",
           "confidence": "medium"
+        },
+        {
+          "claim": "UNCHANGED 2026-12-20: all four symbols are still in the universes.",
+          "source": "trading_algo/universes.py:35,56,59,61",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -2798,6 +2863,464 @@
           }
         ],
         "rollback": "git revert the universes.py change; the next run loads the old list. No stored-format change."
+      }
+    },
+    {
+      "id": "F27",
+      "title": "Run the paper books on Railway with Postgres, on time",
+      "epic": "platform-and-ci",
+      "status": "in_rollout",
+      "owner_role": "chief_engineer",
+      "problem": "GitHub's scheduler started the daily book jobs hours late and skipped most of the day trader's hourly runs, so books were valued at the wrong time or not run at all, and there was no always-on service for live prices, research or chat to build on.",
+      "hypothesis": "If one always-on worker runs every scheduled job against one Postgres store, every job starts within 10 minutes of its slot and daytrader gets all 23 weekday runs, with no strategy change. Falsified by late or missed slots, or by audit findings that come from the hosting.",
+      "evidence": [
+        {
+          "claim": "Measured on GitHub, last 4 scheduled runs read 2026-11-14: equity started about 4-6 h late, FX about 3.5-5.5 h late, and daytrader ran 2-4 of 23 slots per weekday.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 1",
+          "confidence": "high"
+        },
+        {
+          "claim": "Trial 2026-12-07 to 12-18: 250 of 250 runs finished with a passing audit, daytrader ran 23 of 23 slots every weekday, and the cost was about US$4 a month.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md",
+          "confidence": "high"
+        },
+        {
+          "claim": "SWITCHED 2026-12-19: all 8 books load and export identical to main, the audit gives the same result as before (0 errors, 11 warnings), and the nightly copy to GitHub was proven once by hand.",
+          "source": "deploy/README.md (The switch)",
+          "confidence": "high"
+        },
+        {
+          "claim": "Two things GitHub had are missing on Railway until Matt adds the keys: outside alerts (F12) and the US backup price source (F14).",
+          "source": "deploy/README.md (variables table)",
+          "confidence": "high"
+        }
+      ],
+      "role_reviews": {
+        "product_owner": {
+          "verdict": "strong_yes",
+          "notes": "The base for everything Matt asked for next (F28-F30), and it makes the books run as designed.",
+          "concern": "Value to visitors depends on F28-F30; on its own this is plumbing."
+        },
+        "data_scientist": {
+          "verdict": "yes",
+          "notes": "The trial compared both hosts over the same 10 weekdays and kept the caveat that ten days says nothing about the strategy.",
+          "concern": "On-time runs change which prices a run sees, so results before and after are not one clean series."
+        },
+        "chief_engineer": {
+          "verdict": "strong_yes",
+          "notes": "One writer, one store, a rehearsed way back, and SQLite kept for offline work and tests.",
+          "concern": "The nightly GitHub copy is the only backup (no Railway Pro): up to a day of paper trades at risk."
+        },
+        "algo_trader": {
+          "verdict": "yes",
+          "notes": "Closes are final when the equity job runs; GitHub saved two half-finished ASX days in the same fortnight.",
+          "concern": "A failed job is silent until the alert address is set."
+        }
+      },
+      "scoring": {
+        "reach": 10,
+        "impact": 2,
+        "confidence": 1.0,
+        "effort": 3,
+        "score": 6.67
+      },
+      "acceptance_criteria": [
+        {
+          "id": "AC1",
+          "statement": "Every scheduled job starts within 10 minutes of its slot over the first 10 live weekdays, with no slot missed.",
+          "measurable": true,
+          "metric": "worker.history: late by <= 10 min; daytrader 23 runs per weekday"
+        },
+        {
+          "id": "AC2",
+          "statement": "The nightly copy on GitHub equals the database.",
+          "measurable": true,
+          "metric": "state_io compare exits 0 against a fresh export"
+        },
+        {
+          "id": "AC3",
+          "statement": "The audit finds nothing new that comes from the hosting.",
+          "measurable": true,
+          "metric": "verify: same findings before and after the switch (met 2026-12-19)"
+        },
+        {
+          "id": "AC4",
+          "statement": "The way back to GitHub works.",
+          "measurable": true,
+          "metric": "one daily cycle runs on an export with GitHub's code (rehearsed 2026-12-19)"
+        },
+        {
+          "id": "AC5",
+          "statement": "A failed job reaches Matt without him opening the website.",
+          "measurable": true,
+          "metric": "a test alert arrives with ALERT_WEBHOOK_URL set on the worker"
+        }
+      ],
+      "invariants_touched": [
+        "none"
+      ],
+      "dependencies": [],
+      "rollout": {
+        "mechanism": "new_module",
+        "flag": "WORKER_MODE=live on the Railway worker",
+        "default_on": true,
+        "stages": [
+          {
+            "name": "paper",
+            "scope": "trial on copies of the books, 2026-12-07 to 12-18",
+            "exit_criteria": "every check in the trial document passes (met)"
+          },
+          {
+            "name": "full-live",
+            "scope": "the real paper books, from 2026-12-19",
+            "exit_criteria": "AC1-AC5 met over the first 10 live weekdays"
+          }
+        ],
+        "guardrail_metrics": [
+          {
+            "metric": "job punctuality",
+            "threshold": "no scheduled job more than 10 min late"
+          },
+          {
+            "metric": "single writer",
+            "threshold": "the five GitHub book workflows stay disabled"
+          }
+        ],
+        "rollback": "Follow \"The way back to GitHub\" in deploy/README.md: export and commit, stop the worker, restore the five workflow schedules. The tag pre-railway marks main before the switch."
+      }
+    },
+    {
+      "id": "F28",
+      "title": "Real-time: live prices on the website",
+      "epic": "platform-and-ci",
+      "status": "proposed",
+      "owner_role": "product_owner",
+      "problem": "The website shows prices up to 15 minutes old from a feed that is itself about 15 minutes late, and a book's headline value comes from its last run, so it does not feel like a live tool.",
+      "hypothesis": "If open positions are re-priced from a real-time feed while a market is open, a visitor sees today's result move without a refresh, and no trading decision changes. Trading more often is a separate strategy change that must win a backtest after costs first.",
+      "evidence": [
+        {
+          "claim": "Matt, 2026-11-14: \"more realtime - better website hosting and interactivity in the future. i want this to be an actual tool in the future, and i want to begin to do cooler stuff with it like research, chats\".",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 1",
+          "confidence": "high"
+        },
+        {
+          "claim": "The site shares each market download for 15 minutes, and Yahoo intraday data is itself delayed about 15 minutes.",
+          "source": "trading_algo/dashboard/price_cache.py:20; docs/HFT_REALITY.md",
+          "confidence": "high"
+        },
+        {
+          "claim": "More frequent trading is not free: run hourly, daytrader made about four times the trades and did worse over the same 10 weekdays (-3.1% against -1.8%). Ten days is not evidence about the strategy.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md",
+          "confidence": "medium"
+        }
+      ],
+      "role_reviews": {
+        "product_owner": {
+          "verdict": "yes",
+          "notes": "Draft by Claude from Matt's one-line ask, not yet designed; he confirms scope and score at grooming. The most visible step toward \"an actual tool\".",
+          "concern": "Live prices may need a paid feed; agree the budget first."
+        },
+        "data_scientist": {
+          "verdict": "maybe",
+          "notes": "Display only is safe. More frequent decisions are a new strategy and go through the same gates as any other.",
+          "concern": "Watching a live number invites reacting to noise."
+        },
+        "chief_engineer": {
+          "verdict": "yes",
+          "notes": "The always-on worker is the place for a price loop; the web service stays read-only.",
+          "concern": "A price loop must never delay a scheduled job."
+        },
+        "algo_trader": {
+          "verdict": "maybe",
+          "notes": "Useful to watch, no edge by itself.",
+          "concern": "Never let a display price become a fill price."
+        }
+      },
+      "scoring": {
+        "reach": 6,
+        "impact": 1,
+        "confidence": 0.5,
+        "effort": 4,
+        "score": 0.75
+      },
+      "acceptance_criteria": [
+        {
+          "id": "AC1",
+          "statement": "Prices on an open market are no older than an agreed limit, and the age is shown.",
+          "measurable": true,
+          "metric": "agreed limit in seconds, checked by a test on the payload"
+        },
+        {
+          "id": "AC2",
+          "statement": "No book makes a different trade because of the live prices.",
+          "measurable": true,
+          "metric": "test: target weights and fills identical with the feed on and off"
+        },
+        {
+          "id": "AC3",
+          "statement": "Any increase in trading frequency is a separate item with its own backtest.",
+          "measurable": false
+        }
+      ],
+      "invariants_touched": [
+        "none"
+      ],
+      "dependencies": [
+        "F27"
+      ],
+      "rollout": {
+        "mechanism": "feature_flag",
+        "flag": "n/a until designed",
+        "default_on": false,
+        "stages": [
+          {
+            "name": "shadow",
+            "scope": "prices collected, not shown",
+            "exit_criteria": "one week of prices match the daily close within an agreed tolerance"
+          },
+          {
+            "name": "paper",
+            "scope": "shown on the website",
+            "exit_criteria": "AC1 and AC2 met"
+          }
+        ],
+        "guardrail_metrics": [
+          {
+            "metric": "scheduled jobs",
+            "threshold": "no job starts late because of the price loop"
+          },
+          {
+            "metric": "feed limits",
+            "threshold": "no rate-limit errors caused by the loop"
+          }
+        ],
+        "rollback": "Turn the feature off; the site goes back to the shared 15-minute prices. No stored-format change."
+      }
+    },
+    {
+      "id": "F29",
+      "title": "Run research from the website",
+      "epic": "statistical-validity",
+      "status": "proposed",
+      "owner_role": "data_scientist",
+      "problem": "Testing an idea means running commands on a Mac or a GitHub job, so Matt cannot ask \"what if\" from the tool itself, and results end up scattered across files.",
+      "hypothesis": "If Matt can start a bounded backtest from the signed-in site and read the result there, with the number of attempts counted and the luck-adjusted score beside it, more ideas get tested without more false finds. Falsified if trials go uncounted or a result appears without its adjustment.",
+      "evidence": [
+        {
+          "claim": "Matt, 2026-11-14: \"more realtime - better website hosting and interactivity in the future. i want this to be an actual tool in the future, and i want to begin to do cooler stuff with it like research, chats\".",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 1",
+          "confidence": "high"
+        },
+        {
+          "claim": "The engine exists: research.py searches candidate strategies and judges each with the Deflated Sharpe and PBO, and run_backtest/sweep cover the equity side.",
+          "source": "trading_algo/forex/research.py; trading_algo/sweep.py",
+          "confidence": "high"
+        },
+        {
+          "claim": "The count of past trials (F17) is kept in files that nothing on Railway reads, so a site-run test would not be counted today.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 5.2",
+          "confidence": "high"
+        },
+        {
+          "claim": "The login is view-only today; anything it can do was deliberately left to this piece.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 2, non-goals",
+          "confidence": "high"
+        }
+      ],
+      "role_reviews": {
+        "product_owner": {
+          "verdict": "yes",
+          "notes": "Draft by Claude from Matt's one-line ask, not yet designed; he confirms scope and score at grooming. Turns the site from something to look at into something to use.",
+          "concern": "Start with one fixed question type, not an open form."
+        },
+        "data_scientist": {
+          "verdict": "yes",
+          "notes": "Only if every run is counted and shown with its DSR and PBO; an easy button is a multiple-testing machine.",
+          "concern": "Uncounted trials make every later result look better than it is."
+        },
+        "chief_engineer": {
+          "verdict": "maybe",
+          "notes": "Needs a queue, limits on time and memory, and its own process so it cannot starve the books. Long runs may stay on GitHub Actions.",
+          "concern": "The worker runs one job at a time; research must not block a scheduled slot."
+        },
+        "algo_trader": {
+          "verdict": "maybe",
+          "notes": "Fine as research. Nothing found here reaches a book without the normal gates.",
+          "concern": "No button may change a live setting."
+        }
+      },
+      "scoring": {
+        "reach": 5,
+        "impact": 1,
+        "confidence": 0.5,
+        "effort": 5,
+        "score": 0.5
+      },
+      "acceptance_criteria": [
+        {
+          "id": "AC1",
+          "statement": "Only Matt can start a run; visitors cannot.",
+          "measurable": true,
+          "metric": "test: unauthenticated request refused"
+        },
+        {
+          "id": "AC2",
+          "statement": "Every run adds to the trial count and shows DSR and PBO beside the raw Sharpe.",
+          "measurable": true,
+          "metric": "test: ledger grows by the number of trials run"
+        },
+        {
+          "id": "AC3",
+          "statement": "A research run never delays a scheduled job or changes a book.",
+          "measurable": true,
+          "metric": "test: books unchanged; job start within 10 min of its slot"
+        }
+      ],
+      "invariants_touched": [
+        "1-no-lookahead",
+        "2-costs-always-on",
+        "5-synthetic-is-test-only"
+      ],
+      "dependencies": [
+        "F17",
+        "F27"
+      ],
+      "rollout": {
+        "mechanism": "feature_flag",
+        "flag": "n/a until designed",
+        "default_on": false,
+        "stages": [
+          {
+            "name": "synthetic",
+            "scope": "one question type on synthetic data, marked SYNTHETIC",
+            "exit_criteria": "AC1-AC3 met in tests"
+          },
+          {
+            "name": "paper",
+            "scope": "one question type on real data for Matt",
+            "exit_criteria": "four weeks with no late job and every trial counted"
+          }
+        ],
+        "guardrail_metrics": [
+          {
+            "metric": "scheduled jobs",
+            "threshold": "no job starts late because of research"
+          },
+          {
+            "metric": "trial count",
+            "threshold": "ledger total equals runs started"
+          }
+        ],
+        "rollback": "Turn the feature off; the signed-in site is view-only again. Results already saved stay readable."
+      }
+    },
+    {
+      "id": "F30",
+      "title": "Chat with the books on the website",
+      "epic": "reporting-and-attribution",
+      "status": "proposed",
+      "owner_role": "product_owner",
+      "problem": "The answers are in the data, but Matt has to know which screen holds them and how to read it. He cannot ask \"why did ULTRA lose money this week?\" and get a straight answer.",
+      "hypothesis": "If a signed-in chat answers from the same calculations the screens use, and quotes the figure and date it used, Matt gets correct plain-English answers faster than by looking. Falsified if any quoted number differs from the screen.",
+      "evidence": [
+        {
+          "claim": "Matt, 2026-11-14: \"more realtime - better website hosting and interactivity in the future. i want this to be an actual tool in the future, and i want to begin to do cooler stuff with it like research, chats\".",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md section 1",
+          "confidence": "high"
+        },
+        {
+          "claim": "Plain-English answers per book already exist as data (main problem, what is going right, what is holding it back), so chat can quote them and not recalculate.",
+          "source": "trading_algo/dashboard/book_service.py; docs/specs/book-screens.md",
+          "confidence": "high"
+        },
+        {
+          "claim": "Postgres was chosen partly so chat and research have one place to query, and the website already has a read-only login to it.",
+          "source": "docs/superpowers/specs/2026-11-14-railway-hosting-design.md sections 1 and 5.4",
+          "confidence": "high"
+        }
+      ],
+      "role_reviews": {
+        "product_owner": {
+          "verdict": "yes",
+          "notes": "Draft by Claude from Matt's one-line ask, not yet designed; he confirms scope and score at grooming. Fits how Matt likes things explained: plainly, with the answer first.",
+          "concern": "It has a running cost per question; agree a monthly cap."
+        },
+        "data_scientist": {
+          "verdict": "maybe",
+          "notes": "Every number must come from a stored calculation with its date and caveat; the model explains, it never computes.",
+          "concern": "A confident wrong number is worse than no answer."
+        },
+        "chief_engineer": {
+          "verdict": "yes",
+          "notes": "Read-only database login, fixed tools over existing calculations, no free-form SQL to start.",
+          "concern": "Text inside the data, such as news headlines, must not be able to steer the model."
+        },
+        "algo_trader": {
+          "verdict": "no",
+          "notes": "No effect on the books, and it must not sound like trading advice.",
+          "concern": "It must never place, change or suggest an order."
+        }
+      },
+      "scoring": {
+        "reach": 5,
+        "impact": 1,
+        "confidence": 0.5,
+        "effort": 4,
+        "score": 0.62
+      },
+      "acceptance_criteria": [
+        {
+          "id": "AC1",
+          "statement": "Every number in an answer matches the website and names its date.",
+          "measurable": true,
+          "metric": "test set of agreed questions: 0 mismatched figures"
+        },
+        {
+          "id": "AC2",
+          "statement": "Chat cannot change anything.",
+          "measurable": true,
+          "metric": "test: read-only login; no tool that writes"
+        },
+        {
+          "id": "AC3",
+          "statement": "Visitors cannot use it, and monthly spend is capped.",
+          "measurable": true,
+          "metric": "unauthenticated request refused; hard cap set with the provider"
+        }
+      ],
+      "invariants_touched": [
+        "5-synthetic-is-test-only"
+      ],
+      "dependencies": [
+        "F27"
+      ],
+      "rollout": {
+        "mechanism": "feature_flag",
+        "flag": "n/a until designed",
+        "default_on": false,
+        "stages": [
+          {
+            "name": "shadow",
+            "scope": "answers checked against the screens by Matt, signed in only",
+            "exit_criteria": "0 wrong figures over the agreed question set"
+          },
+          {
+            "name": "paper",
+            "scope": "on for Matt",
+            "exit_criteria": "one month within the spending cap"
+          }
+        ],
+        "guardrail_metrics": [
+          {
+            "metric": "figure accuracy",
+            "threshold": "0 figures that differ from the screens"
+          },
+          {
+            "metric": "spend",
+            "threshold": "within the agreed monthly cap"
+          }
+        ],
+        "rollback": "Turn the feature off; every screen works as before. No stored-format change."
       }
     }
   ]

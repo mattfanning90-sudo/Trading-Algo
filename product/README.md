@@ -48,15 +48,39 @@ Every item is put through four adversarial lenses before it can ship:
 An item cannot leave `groomed` until all four have recorded a verdict — enforced
 by `validate.py`.
 
+## Where the product is now (2026-12-20)
+
+The paper books run on Railway and anyone can see them at
+<https://web-production-67da38ef.up.railway.app>. Matt's login adds the Runs page.
+The website replaced the Mac app, which is retired. It is all paper money.
+
+Matt's plan for the site has four pieces:
+
+| Piece | Item | Status |
+|---|---|---|
+| 1. Foundation: on-time runs, one database, public site | F27 | live since 2026-12-19; first 10 live weekdays being checked |
+| 2. Real-time: live prices on screen | F28 | proposed, not designed |
+| 3. Research started from the site | F29 | proposed, not designed |
+| 4. Chat with the books | F30 | proposed, not designed |
+
+**Lost in the move until Matt adds two keys:** outside alerts (F12), so a failed job
+shows only on the website and in the logs, and the backup source for US prices
+(F14). How to add them: `../deploy/README.md`.
+
+**Needs a decision from Matt:** whether the FX books keep trading without a proven
+edge (F22). It is more pressing now, because the day trader finally runs every hour
+and trades about four times as much.
+
 ## The backlog at a glance
 
 19 items across seven epics, seeded from the open roadmap in
 [`HANDOFF.md`](../HANDOFF.md), the bias research in
 [`docs/research/COMBATING_BACKTEST_BIAS.md`](../docs/research/COMBATING_BACKTEST_BIAS.md),
 and a file-grounded read of the codebase. Seven more (F20–F26, phase 5, all
-`proposed`) were added on 2026-10-13 from the live-book audit and what the new
-book screens show going wrong — see the phase list below. Highest-RICE,
-ready-to-build items from the original 19:
+`proposed` then) were added on 2026-10-13 from the live-book audit and what the
+new book screens show going wrong. Four more (F27–F30, phase 6) were added on
+2026-12-20 for the hosted website — see "Where the product is now" and the phase
+list below. Highest-RICE items from the original 19:
 
 | id | Title | Epic | RICE | Status |
 |---|---|---|---:|---|
@@ -70,7 +94,7 @@ ready-to-build items from the original 19:
 
 The full list, evidence, four-role critiques, acceptance criteria and rollout
 plans are in [`backlog/backlog.json`](backlog/backlog.json). **Statuses live there** — this table is a snapshot (all 19 items were
-`in_progress` on 2026-10-11). RICE is recomputed
+`in_progress` on 2026-12-20). RICE is recomputed
 by the validator, so the ranking can't drift from its inputs.
 
 ## Are we building this sustainably?
@@ -92,6 +116,7 @@ Phase 2 — Data integrity              F1  F13 F14
 Phase 3 — Execution realism & capacity F6 F15 F11 F12 F9
 Phase 4 — Live readiness & reporting  F3  F10 F4  F5
 Phase 5 — Fixes found on the live books  F20 F21 F22 F23 F24 F25 F26   (added 2026-10-13)
+Phase 6 — The website as a tool         F27 F28 F29 F30               (added 2026-12-20)
 ```
 
 `validate.py` asserts every item is placed exactly once and no feature is
