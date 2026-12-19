@@ -39,7 +39,7 @@ import pandas as pd
 
 from . import config as cfg
 from . import signals as sig
-from . import (attribution, data, data_quality, fees, fx, metrics,
+from . import (attribution, calendars, data, data_quality, fees, fx, metrics,
                notifications, pnl, profiles, promotion, risk_breaker, storage,
                strategy, tca)
 from . import state_schema
@@ -408,6 +408,9 @@ def init_account(account: str, capital: float, synthetic: bool,
         sleeves[k] = {
             "currency": region.currency,
             "cash": local_cash,
+            # What the audit replays the ledger from (`verify.reconcile_equity`).
+            # Never changes; the opening exchange rate is not kept anywhere else.
+            "opening_cash": local_cash,
             "positions": {},
             # cost_basis / realized_pnl are retained for the state schema only —
             # they are NOT the source of truth and nothing reads them. All P&L is
@@ -1095,6 +1098,13 @@ def _run_daily_locked(account: str, synthetic: bool) -> None:
     for k in _account_regions(state):
         region = get_region(k)
         prices, index_px = latest_region_data(region, synthetic)
+        # Yahoo serves a row for a session that is still trading. Its price is
+        # not a close: a run made up late would mark, fill and decide on it.
+        while not synthetic and len(prices) > 1 and not calendars.session_finished(
+                region, prices.index[-1].date()):
+            print(f"  [{k}] {prices.index[-1].date()} is still trading — using "
+                  "the last finished session.")
+            prices = prices.iloc[:-1]
         px_today = prices.iloc[-1]
         today = prices.index[-1].strftime("%Y-%m-%d")
         sleeve = state["sleeves"][k]
@@ -1362,7 +1372,7 @@ def _run_daily_locked(account: str, synthetic: bool) -> None:
     elif combined != combined:
         print(f"  ⚠ combined equity is NaN for {report_date} (FX data gap) — "
               f"skipping history update this run.")
-    elif not state["equity_history"] or state["equity_history"][-1][0] != report_date:
+    elif not state["equity_history"] or state["equity_history"][-1][0] < report_date:
         state["equity_history"].append([report_date, round(combined, 2)])
         sleeve_row: dict[str, str | float] = {"date": report_date}
         sleeve_row.update({k: round(v[2], 2) for k, v in breakdown.items()})

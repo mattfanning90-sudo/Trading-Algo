@@ -1127,3 +1127,14 @@ def test_each_cash_interest_note_says_which_figure_it_gives(monkeypatch):
     assert "credited 10.00 AUD" in raw["notes"]["cash_interest"]
     assert "raw sum" in raw["notes"]["cash_interest"]
     assert "unlinked" in raw["notes"]["cash_interest"]
+
+
+def test_a_day_saved_twice_counts_once_at_its_last_value():
+    """Three live books hold 12-15 (saved mid-session), 12-14, then 12-15 again.
+    The repeat crashed `--attribution`; the later 12-15 is the finished one, the
+    same choice `_inception_window` makes."""
+    eh = [["2026-12-11", 100.0], ["2026-12-15", 90.0], ["2026-12-14", 102.0],
+          ["2026-12-15", 103.02]]
+    r = attribution.equity_returns(eh)
+    assert [str(d.date()) for d in r.index] == ["2026-12-14", "2026-12-15"]
+    assert r.tolist() == pytest.approx([0.02, 0.01])

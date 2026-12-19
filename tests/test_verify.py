@@ -459,6 +459,40 @@ def test_the_audit_reads_a_real_staged_book_as_waiting_not_broken(
 
 
 # ---------------------------------------------------------------------------
+# CASH — replayed from the cash the sleeve was opened with
+# ---------------------------------------------------------------------------
+_BUY_10 = {"date": "2026-07-06", "region": "US", "ticker": "AAPL", "side": "BUY",
+           "shares": 10, "fill": 100.0, "commission": 1.0, "stamp_duty": 0.0}
+
+
+def test_a_moved_exchange_rate_is_not_missing_cash():
+    """Opened at 1.5 (6_666.67 USD); the dollar has since moved to 1.6. No cash
+    left the book, so the audit must not say it did."""
+    sleeve = {"currency": "USD", "opening_cash": 6_666.666666,
+              "cash": 6_666.666666 - 1001.0, "positions": {"AAPL": 10.0}}
+    out = verify.reconcile_equity("t", equity_book(
+        [_BUY_10], {"US": sleeve}, fx_snapshot={"USD": 1.6}))
+    assert out == []
+
+
+def test_small_missing_cash_is_caught_once_the_opening_cash_is_recorded():
+    """5 USD gone from 5_665 is inside the old 2% allowance, which only existed
+    to absorb the exchange rate. With the opening cash known, nothing hides it."""
+    sleeve = {"currency": "USD", "opening_cash": 6_666.666666,
+              "cash": 6_666.666666 - 1001.0 - 5.0, "positions": {"AAPL": 10.0}}
+    out = verify.reconcile_equity("t", equity_book([_BUY_10], {"US": sleeve}))
+    assert codes(out) == {"cash-drift"}
+
+
+def test_a_book_with_recorded_opening_cash_needs_no_rate_to_be_checked():
+    sleeve = {"currency": "USD", "opening_cash": 6_666.666666,
+              "cash": 6_666.666666 - 1001.0, "positions": {"AAPL": 10.0}}
+    out = verify.reconcile_equity("t", equity_book(
+        [_BUY_10], {"US": sleeve}, fx_snapshot={}))
+    assert out == []
+
+
+# ---------------------------------------------------------------------------
 # DIVIDENDS — a DIV ledger row moves cash and is not a fill
 # ---------------------------------------------------------------------------
 def test_a_dividend_credits_cash_without_changing_the_position():

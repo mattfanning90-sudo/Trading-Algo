@@ -134,20 +134,28 @@ def reconcile_equity(account: str, state: dict) -> list[Finding]:
 
     for key, sleeve in sleeves.items():
         trades = by_region.get(key, [])
-        # The one rate rule: a NaN here made `funded` NaN and silently switched
-        # the cash check off; inf funded nothing and a negative rate less.
-        rate = fx.base_per_local(snap, sleeve.get("currency"), base)
-        if rate is None:
-            found.append(Finding(
-                WARN, account, "no-fx-rate",
-                f"sleeve {key}: no {sleeve.get('currency')} rate in fx_snapshot — "
-                "cannot reconcile its funding in base currency",
-                {"subject": key}))
-            continue
-        # Funded amount, converted into the sleeve's local currency.
-        funded = initial * float(allocations.get(key, 0.0)) / float(rate)
-
-        cash = funded
+        stored_cash = float(sleeve.get("cash", 0.0))
+        opening = sleeve.get("opening_cash")
+        if opening is not None:
+            # 1.00 local absorbs the rounding of stored fills (pennies a year).
+            cash, allowance, caveat = float(opening), 1.0, ""
+        else:
+            # A book opened before `opening_cash` was recorded: estimate it at
+            # TODAY's rate, so the allowance has to absorb how far that moved.
+            # The one rate rule: a NaN here made `funded` NaN and silently switched
+            # the cash check off; inf funded nothing and a negative rate less.
+            rate = fx.base_per_local(snap, sleeve.get("currency"), base)
+            if rate is None:
+                found.append(Finding(
+                    WARN, account, "no-fx-rate",
+                    f"sleeve {key}: no {sleeve.get('currency')} rate in fx_snapshot — "
+                    "cannot reconcile its funding in base currency",
+                    {"subject": key}))
+                continue
+            cash = initial * float(allocations.get(key, 0.0)) / float(rate)
+            allowance = max(1.0, 0.02 * abs(stored_cash))
+            caveat = ("; inception-vs-current FX explains some of this, "
+                      "a large gap does not")
         pos: dict[str, float] = {}
         for t in trades:
             shares = float(t.get("shares", 0))
@@ -164,26 +172,22 @@ def reconcile_equity(account: str, state: dict) -> list[Finding]:
                 pos[t["ticker"]] = pos.get(t["ticker"], 0.0) - shares
         pos = {k: v for k, v in pos.items() if abs(v) > 1e-9}
 
-        stored_cash = float(sleeve.get("cash", 0.0))
         stored_pos = {k: float(v) for k, v in (sleeve.get("positions") or {}).items()}
 
-        # Funding is derived from a *current* FX rate but the sleeve was funded at
-        # inception's rate, so cash can legitimately differ. Positions cannot.
         if stored_pos != {k: v for k, v in pos.items()}:
             found.append(Finding(
                 ERROR, account, "position-mismatch",
                 f"sleeve {key}: ledger replay does not reproduce stored positions",
                 {"replayed": pos, "stored": stored_pos, "subject": key}))
 
-        # Cash drift beyond the FX-conversion ambiguity means an unledgered write.
+        # Cash drift beyond the allowance means an unledgered write.
         drift = abs(cash - stored_cash)
-        if trades and drift > max(1.0, 0.02 * abs(stored_cash)):
+        if trades and drift > allowance:
             found.append(Finding(
                 WARN, account, "cash-drift",
                 f"sleeve {key}: replayed cash {cash:,.2f} vs stored "
                 f"{stored_cash:,.2f} {sleeve.get('currency')} "
-                f"(drift {drift:,.2f}); inception-vs-current FX explains some of "
-                "this, a large gap does not",
+                f"(drift {drift:,.2f}){caveat}",
                 {"replayed": round(cash, 2), "stored": round(stored_cash, 2),
                  "subject": key}))
     return found

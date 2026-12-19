@@ -450,3 +450,12 @@ def test_downgrade_refuses_what_it_does_not_know():
         state_schema.downgrade_state(newer)
     with pytest.raises(StateValidationError, match="v1"):
         state_schema.downgrade_state(_v3_state(), to=1)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), None, "16996"])
+def test_an_opening_cash_that_is_not_a_number_is_refused(bad):
+    """A NaN here would make every cash comparison false, so the audit's cash
+    check would pass without checking anything."""
+    s = _good_state()
+    next(iter(s["sleeves"].values()))["opening_cash"] = bad
+    assert any("'opening_cash' must be a number" in e for e in validate_state(s))
