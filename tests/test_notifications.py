@@ -75,8 +75,8 @@ def test_webhook_channel_posts_json_to_the_configured_url(monkeypatch):
 
 
 def test_webhook_payload_carries_a_human_readable_line(monkeypatch):
-    """Slack/Discord/ntfy all render a `text` field, so the alert is readable
-    without anyone parsing JSON on their phone."""
+    """Slack renders the `text` field, so the alert is readable without anyone
+    parsing JSON on their phone."""
     sent = {}
     monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://example.test/hook")
     monkeypatch.setattr(N.urllib.request, "urlopen", _capture_urlopen(sent))
@@ -136,3 +136,25 @@ def test_non_ntfy_endpoints_still_get_json(monkeypatch):
     monkeypatch.setattr(N.urllib.request, "urlopen", _urlopen)
     N.notify("audit_errors", "msg", level="alert", channel="webhook")
     assert _json.loads(sent["raw"])["event"] == "audit_errors"
+
+
+def test_discord_gets_its_content_field_and_a_named_sender(monkeypatch):
+    """Discord requires `content` (a bare `text` is an empty message, 400) and
+    refuses urllib's default User-Agent outright (403, "error code: 1010";
+    measured 2026-12-20 against an unknown webhook, where a named one got the
+    ordinary 404)."""
+    sent = {}
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://discord.com/api/webhooks/1/x")
+    monkeypatch.setattr(N.urllib.request, "urlopen", _capture_urlopen(sent))
+    N.notify("audit_errors", "sleeve ASX is parked", level="alert", channel="webhook")
+    assert sent["body"]["content"] == "[ALERT] audit_errors: sleeve ASX is parked"
+    assert not sent["headers"]["user-agent"].startswith("Python-urllib")
+
+
+def test_a_long_discord_alert_is_cut_to_its_limit_not_refused(monkeypatch):
+    sent = {}
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://discord.com/api/webhooks/1/x")
+    monkeypatch.setattr(N.urllib.request, "urlopen", _capture_urlopen(sent))
+    N.notify("worker_job_failed", "x" * 5000, level="error", channel="webhook")
+    assert len(sent["body"]["content"]) == 2000
+    assert sent["body"]["content"].startswith("[ERROR] worker_job_failed: xxx")
