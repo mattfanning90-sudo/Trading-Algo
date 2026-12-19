@@ -10,12 +10,15 @@ name: Day Trading Paper (hourly)
 # NOTE: schedule: only fires on the DEFAULT branch.
 
 on:
-  schedule:
-    # hour 23 deliberately excluded — fx-paper's 23:00 nightly owns that window
-    # (state race + weekend stale-revert); the 23:00 hourly bar is advanced by
-    # fx-paper's run_all with the same technical pool (see fx_book ML gate).
-    # Do not restore 24-hour firing.
-    - cron: "7 0-22 * * 1-5"    # hourly on weekdays, off the :00 spike
+  # No schedule since the switch to Railway (2026-12-19): the Railway worker runs this
+  # job now, and two writers would fight over state/. This workflow is also disabled.
+  # Going back: deploy/README.md, then uncomment.
+  # schedule:
+  #   # hour 23 deliberately excluded — fx-paper's 23:00 nightly owns that window
+  #   # (state race + weekend stale-revert); the 23:00 hourly bar is advanced by
+  #   # fx-paper's run_all with the same technical pool (see fx_book ML gate).
+  #   # Do not restore 24-hour firing.
+  #   - cron: "7 0-22 * * 1-5"    # hourly on weekdays, off the :00 spike
   workflow_dispatch: {}
 
 permissions:

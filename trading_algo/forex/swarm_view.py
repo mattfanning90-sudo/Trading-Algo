@@ -14,7 +14,8 @@ hold-out panel and therefore the network.
 """
 from __future__ import annotations
 
-import json
+
+from .. import storage
 
 MAX_LINEAGE_NODES = 600     # cap the baked payload; alive + fittest survive
 TOP_FINALISTS = 12          # rows in the "closest misses" table
@@ -29,8 +30,7 @@ PROMOTED = "promoted"                # at least one champion in the live roster
 
 def _read_json(path: str) -> dict | None:
     try:
-        with open(path) as f:
-            return json.load(f)
+        return storage.read_doc(path)
     except (OSError, ValueError):
         return None
 

@@ -11,7 +11,6 @@ reads to extend the live pool — mirroring the `--ml` pool swap.
 """
 from __future__ import annotations
 
-import json
 import os
 
 import numpy as np
@@ -43,15 +42,13 @@ def champions_path(account: str) -> str:
 
 def save_roster(account: str, roster: list[gm.Genome], meta: dict) -> None:
     payload = {"roster": [evolve._dna(g) for g in roster], "meta": meta}
-    storage.atomic_write_json(champions_path(account), payload)
+    storage.write_doc(champions_path(account), payload)
 
 
 def load_roster(account: str) -> list[gm.Genome]:
-    path = champions_path(account)
-    if not os.path.exists(path):
+    payload = storage.read_doc(champions_path(account))
+    if payload is None:
         return []
-    with open(path) as f:
-        payload = json.load(f)
     return [evolve.genome_from_dna(d) for d in payload.get("roster", [])]
 
 

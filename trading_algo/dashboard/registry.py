@@ -2,19 +2,16 @@
 
 Finds every paper book on disk — equity sleeves (paper_state_*.json) and FX
 agent books (fx_state_*.json) — and gives each a stable display key, label and
-subtitle. Pure filesystem read; no network, no state mutation. Parsed state
+subtitle. Pure read; no network, no state mutation. File mode reads the state
+files; Postgres mode (DATABASE_URL set) reads the database, both via `books`. Parsed state
 files are cached by mtime so the 5-second poll doesn't re-parse every book on
 every request.
 """
 from __future__ import annotations
 
-import glob
-import json
-import os
 
-from .. import paper_trade
+from .. import books, paper_trade
 from .. import profiles
-from ..forex import fx_book
 from ..forex import fx_config as fxcfg
 from ..forex import pairs
 
@@ -32,34 +29,6 @@ def _compact_money(v: float) -> str:
     if v >= 1_000:
         return f"A${v / 1_000:.0f}K"
     return f"A${v:.0f}"
-
-
-_peek_cache: dict[str, tuple[float, dict | None]] = {}
-
-
-def _peek(path: str) -> dict | None:
-    """json.load with an mtime-keyed cache (state files change ~daily but the
-    dashboard polls every 5s)."""
-    try:
-        mtime = os.stat(path).st_mtime
-    except OSError:
-        _peek_cache.pop(path, None)
-        return None
-    hit = _peek_cache.get(path)
-    if hit is not None and hit[0] == mtime:
-        return hit[1]
-    try:
-        with open(path) as f:
-            state = json.load(f)
-    except (OSError, ValueError):
-        # Torn read (engine mid-save) or corrupt file: keep serving the last
-        # good parse and retry on the next poll rather than dropping the book.
-        if hit is not None and hit[1] is not None:
-            return hit[1]
-        _peek_cache[path] = (mtime, None)
-        return None
-    _peek_cache[path] = (mtime, state)
-    return state
 
 
 def _equity_entry(account: str, state: dict) -> dict:
@@ -145,18 +114,16 @@ def discover_accounts() -> list[dict]:
     out: list[dict] = []
 
     eq = []
-    for path in sorted(glob.glob(os.path.join(paper_trade.STATE_DIR, "paper_state_*.json"))):
-        account = os.path.basename(path)[len("paper_state_"):-len(".json")]
-        state = _peek(path)
+    for account in books.names("equity"):
+        state = books.peek("equity", account)
         if state is not None:
             eq.append(_equity_entry(account, state))
     eq.sort(key=lambda e: -e["initial"])
     out.extend(eq)
 
     found = {}
-    for path in sorted(glob.glob(os.path.join(fx_book.STATE_DIR, "fx_state_*.json"))):
-        account = os.path.basename(path)[len("fx_state_"):-len(".json")]
-        state = _peek(path)
+    for account in books.names("fx"):
+        state = books.peek("fx", account)
         if state is not None:
             found[account] = state
     ordered = [a for a in fxcfg.ACCOUNTS if a in found]

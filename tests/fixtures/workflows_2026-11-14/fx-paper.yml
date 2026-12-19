@@ -1,0 +1,243 @@
+name: FX Paper Trading (live)
+
+# Runs the multi-agent FX paper books (matt + partner) unattended in the cloud
+# on REAL Yahoo FX + crypto data, commits the updated state back to the repo so
+# the books compound across runs, then publishes a candlestick dashboard (with
+# the reasoning behind every trade) to GitHub Pages.
+#
+# TWO Pages publishers exist — this nightly workflow and the hourly
+# day-paper.yml — and their deploy jobs share one 'github-pages' concurrency
+# group so deploys serialize instead of 409ing. The scheme is safe only because
+# every deploy publishes the WHOLE site (both run scripts/build_site.sh), so a
+# superseded intermediate deploy loses nothing. This workflow also re-exports
+# the equity dashboards so nothing is lost.
+#
+# ONE-TIME SETUP (repo Settings):
+#   • Settings → Pages → Build and deployment → Source: "GitHub Actions"
+#   • Settings → Actions → General → Workflow permissions: "Read and write"
+# NOTE: schedule: only fires on the DEFAULT branch.
+
+on:
+  schedule:
+    - cron: "0 23 * * 1-5"   # weekdays 23:00 UTC — after the NY close
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Data mode"
+        type: choice
+        options: [real, synthetic]
+        default: real
+      use_ml:
+        description: "Include the deep-learning agent (retrained fresh each run)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write      # commit updated paper state
+  pages: write         # publish the dashboard
+  id-token: write      # required by deploy-pages
+
+concurrency:
+  group: fx-paper
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      FX_STATE_DIR: ${{ github.workspace }}/state
+      # Risk alerts (drawdown breaker, crowding, audit ERRORs) leave the box
+      # through this. Unset -> the webhook channel silently no-ops.
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      # F14 secondary price source; unset -> Yahoo only (silent no-op).
+      TIINGO_API_SECRET: ${{ secrets.TIINGO_API_SECRET }}
+      MOMENTUM_STATE_DIR: ${{ github.workspace }}/state
+      SYNTH: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'synthetic') && '--synthetic' || '' }}
+      USE_ML: ${{ (github.event_name == 'workflow_dispatch' && inputs.use_ml == false) && 'false' || 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore parquet market-data cache
+        # Persists trading_algo/forex/.cache across runners (shared prefix with
+        # day-paper.yml so the nightly run warms from the hourly runs and vice
+        # versa). Unique key -> always saves; restore-keys picks the most recent.
+        uses: actions/cache@v6
+        with:
+          path: trading_algo/forex/.cache
+          key: fx-parquet-${{ github.run_id }}
+          restore-keys: fx-parquet-
+
+      - name: Advance the FX paper books (init if new, one daily pass)
+        run: |
+          mkdir -p state public
+          python -m trading_algo.forex.paper --init $SYNTH
+          ML_FLAG=""
+          if [ "$USE_ML" = "true" ]; then
+            echo "::group::train deep-learning agent (best-effort)"
+            python -m trading_algo.forex.train $SYNTH --seeds 2 --no-ml \
+              --models-dir trading_algo/forex/models \
+              || echo "training failed — falling back to the technical agents"
+            echo "::endgroup::"
+            ML_FLAG="--ml"
+          fi
+          # --champions lets the live cycle consume genomes the monthly breeder
+          # promoted through the DSR/PBO gate. Inert while every roster is empty
+          # (champions_agents then returns exactly the core five agents), so this
+          # changes nothing until a genome actually earns its place.
+          python -m trading_algo.forex.engine --once --champions $ML_FLAG $SYNTH
+
+      - name: Refresh the FX BACKTEST tab cache
+        # The writer has existed since the M15 fix and NOTHING ever invoked it, so
+        # the tab has shown "⚠ ILLUSTRATIVE NUMBERS … THE FIGURES ARE PLACEHOLDERS"
+        # since it shipped. `--account` is what writes state/fx_backtest_<acct>.json.
+        #
+        # Scheduled runs only. Those are always real data, so a synthetic
+        # workflow_dispatch can never replace a real cache with a synthetic one —
+        # the payload would be honestly flagged (invariant #5 holds either way),
+        # but it would still be a downgrade of what the dashboard shows.
+        # ~21s per book measured, so ~85s for all four.
+        if: github.event_name == 'schedule'
+        run: |
+          for acct in matt partner multiasset daytrader; do
+            python -m trading_algo.forex.run_backtest --account "$acct" \
+              || echo "::warning::BACKTEST cache refresh failed for $acct"
+          done
+
+      - name: Audit live books (end-to-end verification)
+        # Reads the state this run just wrote and re-derives it from the trade
+        # ledger: reconciliation, closed-market fills, dead-price turnover, idle
+        # sleeves, holding period vs signal horizon. Never fails the job — a
+        # trading run must not be blocked by its own audit — but the findings
+        # land in the step summary so a silent breakage stops being silent.
+        if: always()
+        shell: bash
+        run: |
+          # Report-only ON PURPOSE. This step runs BEFORE the state commit and
+          # the Pages deploy, so it must never fail: a failing step here would
+          # skip them and cost the run the trading day it just completed. A bad
+          # audit must report loudly, never discard work. The blocking gate is
+          # the LAST step of this job, after the state is safely committed.
+          set -o pipefail
+          python -m trading_algo.verify 2>&1 | tee /tmp/audit.txt || true
+          {
+            echo "## Live-book audit"
+            echo '```'
+            cat /tmp/audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build site (dashboards + landing page)
+        # NEWS_API_KEY is optional: with it set (repo secret, a Financial Modeling
+        # Prep key), the daily summary flags high-impact economic releases that hit
+        # a traded currency. Without it the section silently omits — see news.py.
+        # MOMENTUM_STATE_DIR / SYNTH are job-level; restated here to make the
+        # script's env contract explicit.
+        env:
+          NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
+          MOMENTUM_STATE_DIR: ${{ github.workspace }}/state
+        run: bash scripts/build_site.sh
+
+      - name: Commit updated paper state
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A state/
+          if git diff --cached --quiet; then
+            echo "No state change to commit."
+          else
+            git commit -m "chore: update FX paper state [skip ci]"
+            # Rebase-safe push — used verbatim in every state-committing
+            # workflow (day-paper / fx-paper / paper-trade). Rules:
+            #  * never retry mid-rebase: 'git rebase --abort' before EVERY try;
+            #  * no merge commits (never a plain pull);
+            #  * on a content conflict in the state JSON, '-X theirs' prefers
+            #    the commit being REPLAYED — i.e. OUR just-computed state,
+            #    the correct winner (both runners computed the same or a
+            #    fresher bar);
+            #  * a genuinely failed push fails the step — no '|| true'.
+            for attempt in 1 2 3; do
+              git rebase --abort 2>/dev/null || true
+              git fetch origin ${{ github.ref_name }}
+              git rebase origin/${{ github.ref_name }} || { git rebase --abort || true; git rebase -X theirs origin/${{ github.ref_name }}; }
+              if git push; then
+                break
+              elif [ "$attempt" = 3 ]; then
+                echo "::error::git push failed after 3 attempts"
+                exit 1
+              fi
+              sleep $((5 * attempt))
+            done
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+  deploy:
+    needs: run
+    runs-on: ubuntu-latest
+    # Shared with day-paper's deploy job: GitHub's documented fix for
+    # deploy-pages 409s is one concurrency group across all Pages publishers.
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
+    steps:
+      # Pages occasionally rejects a deploy with "try again later" when another
+      # publish is mid-flight (the shared concurrency group serialises jobs, but
+      # the Pages backend can still transiently reject). A failed deploy silently
+      # strands the LIVE site behind the committed state, so tolerate the first
+      # failure and retry once after a short back-off rather than leaving it stale.
+      - name: Deploy to GitHub Pages
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Back off before retry
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 25
+      - name: Deploy to GitHub Pages (retry)
+        id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+  audit_gate:
+    # The BLOCKING half of the live-book audit, in its own job so that it runs
+    # AFTER both the state commit (run) and the Pages publish (deploy).
+    #
+    # It cannot live inside either of those: `deploy` has `needs: run`, so a red
+    # step in `run` skips the publish and strands the live site behind the
+    # committed state, and a red step before the commit costs the run the
+    # trading day it just completed. A bad audit must report loudly and cost
+    # nothing operationally, so it is a terminal job that only sets the verdict.
+    #
+    # --no-alert: the reporting step in `run` already notified. This is the gate,
+    # not a second alarm.
+    needs: [run, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      FX_STATE_DIR: ${{ github.workspace }}/state
+      MOMENTUM_STATE_DIR: ${{ github.workspace }}/state
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch tip, NOT the triggering SHA: the run job committed the
+          # state we are auditing after this workflow started.
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Audit the committed books
+        run: python -m trading_algo.verify --strict --no-alert

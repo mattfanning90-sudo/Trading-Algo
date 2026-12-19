@@ -1,8 +1,11 @@
 name: FX Swarm Breeder (monthly)
 
 on:
-  schedule:
-    - cron: "0 2 1 * *"          # 02:00 UTC on the 1st of each month
+  # No schedule since the switch to Railway (2026-12-19): the Railway worker runs this
+  # job now, and two writers would fight over state/. This workflow is also disabled.
+  # Going back: deploy/README.md, then uncomment.
+  # schedule:
+  #   - cron: "0 2 1 * *"          # 02:00 UTC on the 1st of each month
   workflow_dispatch:
     inputs:
       mode:

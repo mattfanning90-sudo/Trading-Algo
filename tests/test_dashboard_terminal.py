@@ -212,6 +212,8 @@ def _get(handler_cls, path):
             return io.BytesIO()
         def sendall(self, *a):  # pragma: no cover
             pass
+        def settimeout(self, t):    # the handler sets a socket timeout (a real socket has it)
+            pass
 
     responses = {}
 

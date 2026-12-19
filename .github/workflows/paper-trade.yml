@@ -11,9 +11,12 @@ name: Paper Trade & Publish Dashboard
 # the cron to start. Until then, use "Run workflow" (workflow_dispatch) to test.
 
 on:
-  schedule:
-    # Weekdays ~30 min after the US close (UTC; GitHub may delay a few minutes).
-    - cron: "30 21 * * 1-5"
+  # No schedule since the switch to Railway (2026-12-19): the Railway worker runs this
+  # job now, and two writers would fight over state/. This workflow is also disabled.
+  # Going back: deploy/README.md, then uncomment.
+  # schedule:
+  #   # Weekdays ~30 min after the US close (UTC; GitHub may delay a few minutes).
+  #   - cron: "30 21 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:

@@ -29,7 +29,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from collections.abc import Callable
 from datetime import date, datetime
@@ -70,6 +69,8 @@ def _state_file(account: str) -> str:
 
 
 def account_exists(account: str) -> bool:
+    if storage.using_postgres():
+        return storage.db_has(_db_path(), account)
     return storage.db_has(_db_path(), account) or os.path.exists(_state_file(account))
 
 
@@ -77,11 +78,10 @@ def load_state(account: str) -> dict:
     state = storage.db_load(_db_path(), account)
     if state is None:
         # Fallback: a book created before the DB existed still lives in JSON only.
-        path = _state_file(account)
-        if not os.path.exists(path):
+        loaded = storage.read_mirror(_state_file(account))
+        if loaded is None:
             raise SystemExit(f"No account '{account}'. Run --init --capital <amt> first.")
-        with open(path) as f:
-            state = json.load(f)
+        state = loaded
     # Upgrade older books additively (never destructive), then validate. With the
     # gate on, an invalid book fails safe — we raise rather than trade on / reset
     # a corrupted book. With it off, we only warn (shadow mode). See config F18.
@@ -106,9 +106,9 @@ def save_state(account: str, state: dict) -> None:
                 f"Refusing to save invalid state for '{account}':\n  - "
                 + "\n  - ".join(errors))
     # SQLite is the source of truth (atomic, durable, lock-safe); the per-account
-    # JSON file is dual-written as a fallback so dashboards / CI globs keep working.
+    # JSON file is dual-written as a fallback (file mode only; Postgres mode writes no JSON).
     storage.db_save(_db_path(), account, state)
-    storage.atomic_write_json(_state_file(account), state)
+    storage.write_mirror(_state_file(account), state)
 
 
 # ---------------------------------------------------------------------------

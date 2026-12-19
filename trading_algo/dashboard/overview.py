@@ -1,6 +1,7 @@
 """All-accounts overview: every paper book on disk rolled up into one AUD view.
 
-Reads only the persisted state files (offline-safe — equity books are shown at
+Reads only the persisted books (file mode: the state files; Postgres mode,
+DATABASE_URL set: the database, via `books`) (offline-safe — equity books are shown at
 their last saved mark, not re-priced), so the ALL ACCOUNTS screen always
 renders even when market data is unreachable.
 """
@@ -9,6 +10,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
+from .. import books
 from .. import config as cfg
 from .. import metrics, paper_trade, pnl
 from .. import profiles
@@ -31,9 +33,7 @@ def _num(v):
 
 
 def _load(entry: dict) -> dict | None:
-    path = (paper_trade._state_file(entry["account"]) if entry["kind"] == "equity"
-            else fx_book._state_file(entry["account"]))
-    return registry._peek(path)
+    return books.peek(entry["kind"], entry["account"])
 
 
 def _card(entry: dict, state: dict) -> dict | None:
@@ -71,6 +71,15 @@ def _card(entry: dict, state: dict) -> dict | None:
            if len(hist) > 1 and hist[-2][1] else None)
     off_peak = equity / peak - 1.0 if peak else 0.0
     halted = bool(state.get("risk_halted", False))
+    # The breaker's own level, read from the engine that applies it — never a
+    # second copy of the rule. None = this book has no breaker (e.g. `ultra`).
+    if kind == "equity":
+        breaker = paper_trade._account_drawdown_stop(state)
+    else:
+        try:
+            breaker = fx_book._params(state).max_drawdown_stop
+        except KeyError:                 # an unknown profile name
+            breaker = None
     micro = entry.get("micro", False)
 
     if halted:
@@ -111,6 +120,8 @@ def _card(entry: dict, state: dict) -> dict | None:
         "spark": ([initial] + pts) if initial and hist else pts,
         "status": status, "status_tone": tone,
         "halted": halted,
+        "off_peak": round(off_peak, 6),
+        "breaker": breaker,
         "n_line": n_line,
     }
 

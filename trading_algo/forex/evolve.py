@@ -17,7 +17,6 @@ models).
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import random
 from dataclasses import dataclass, field
@@ -217,15 +216,14 @@ def swarm_log_path(account: str) -> str:
 
 
 def write_log(account: str, log: "EvolutionLog") -> None:
-    storage.atomic_write_json(swarm_log_path(account), log.to_dict())
+    storage.write_doc(swarm_log_path(account), log.to_dict())
 
 
 def read_log(account: str) -> "EvolutionLog | None":
-    path = swarm_log_path(account)
-    if not os.path.exists(path):
+    payload = storage.read_doc(swarm_log_path(account))
+    if payload is None:
         return None
-    with open(path) as f:
-        return EvolutionLog.from_dict(json.load(f))
+    return EvolutionLog.from_dict(payload)
 
 
 def _panel_for(account: str, synthetic: bool):

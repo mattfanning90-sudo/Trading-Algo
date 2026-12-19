@@ -40,6 +40,20 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres  # pragma: allowlist secret
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +72,22 @@ jobs:
       # unit test wouldn't). Update deliberately with `ci_regression --update`.
       - name: Backtest regression gate
         run: python -m trading_algo.ci_regression --check
+
+  # Book screens in a real browser. A separate job so the main matrix stays
+  # quick; REQUIRE_BROWSER makes a missing browser a failure, never a skip.
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt "playwright==1.62.0"
+      - run: python -m playwright install --with-deps chromium
+      - run: pytest tests/test_book_screens_browser.py
+        env:
+          REQUIRE_BROWSER: "1"
 
   # --- Gold-standard durable gates (all BLOCKING unless marked otherwise) ---
 
@@ -140,6 +170,20 @@ jobs:
     # Floor set to 75 (3pt headroom) to catch regressions; raise toward 85 as
     # paper_trade CLI/dashboard coverage improves.
     runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres  # pragma: allowlist secret
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

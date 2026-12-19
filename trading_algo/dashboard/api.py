@@ -1,23 +1,23 @@
 """Build the dashboard's JSON state snapshot from the persisted paper account.
 
-Reads paper_state_{account}.json, marks every position to the latest available
+Reads the paper book (file mode: paper_state_{account}.json; Postgres mode,
+DATABASE_URL set: the database, via `books`), marks every position to the latest available
 price, converts each sleeve to the base currency, computes the regime per sleeve,
 and assembles the contract the frontend consumes. Pure read — never mutates state.
 """
 from __future__ import annotations
 
 import math
-import os
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
 from .. import config as cfg
-from .. import (attribution, crowding, fx, metrics, paper_trade, pnl,
+from .. import (attribution, books, crowding, fx, metrics, paper_trade, pnl,
                 promotion, signals, tca)
 from ..regions import get_region
-from . import meta
+from . import meta, price_cache
 
 HISTORY_BARS = 66          # ~90 calendar days of closes for the hover popovers
 
@@ -78,7 +78,7 @@ def _benchmark_curve(index_by_region: dict, eq_hist: list, initial: float,
         # Cached FX: this is a benchmark line on a daily-bar chart, not a mark —
         # it does not justify an uncached Yahoo fetch on every /api/state hit.
         fx_tbl = (fx.synthetic_fx(currencies, base=cfg.BASE_CURRENCY) if synthetic
-                  else fx.load_fx(currencies, cfg.START, base=cfg.BASE_CURRENCY))
+                  else price_cache.fx_table(currencies, cfg.BASE_CURRENCY, cfg.START))
         parts = []
         for idx, ccy in index_by_region.values():
             mult = fx.align_fx(fx_tbl, idx.index, ccy)
@@ -207,9 +207,22 @@ def _safe_price(px, ticker: str) -> float:
     return v if v == v else 0.0  # NaN -> 0
 
 
+def fees_by_currency(trades: list[dict]) -> tuple[dict[str, float], dict[str, float]]:
+    """(commission + stamp duty, stamp duty alone) per currency, from the fills
+    ledger — the one place the screens' cost figures come from."""
+    fees: dict[str, float] = {}
+    stamp: dict[str, float] = {}
+    for t in trades:
+        fees[t["currency"]] = fees.get(t["currency"], 0.0) \
+            + t.get("commission", 0.0) + t.get("stamp_duty", 0.0)
+        if t.get("stamp_duty"):
+            stamp[t["currency"]] = stamp.get(t["currency"], 0.0) + t["stamp_duty"]
+    return fees, stamp
+
+
 def build_snapshot(account: str, synthetic: bool = False) -> dict:
     """Assemble the full dashboard state for one account."""
-    if not os.path.exists(paper_trade._state_file(account)):
+    if not books.exists("equity", account):
         raise FileNotFoundError(f"no account '{account}'")
 
     state = paper_trade.load_state(account)
@@ -219,8 +232,7 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
     regions = list(state.get("allocations") or cfg.ALLOCATIONS)
     # Carry forward the last known-good rates (prev): a single failed pair must
     # never surface as a NaN rate, NaN sleeve equity or NaN headline AUM.
-    snap_fx = paper_trade.fx_snapshot(synthetic, prev=state.get("fx_snapshot"),
-                                      regions=regions)
+    snap_fx = price_cache.fx_snapshot(synthetic, state.get("fx_snapshot"), regions)
 
     # Realised P&L and open-position cost basis are both derived from the fills
     # ledger (the single source of truth), so the OVERVIEW tiles and the
@@ -242,7 +254,7 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
 
     for k in regions:
         region = get_region(k)
-        prices, index_px = paper_trade.latest_region_data(region, synthetic)
+        prices, index_px = price_cache.region_data(region, synthetic)
         px = prices.iloc[-1]
         px_prev = prices.iloc[-2] if len(prices) > 1 else px  # for day-change
         as_of = max(as_of, prices.index[-1].strftime("%Y-%m-%d"))
@@ -349,13 +361,7 @@ def build_snapshot(account: str, synthetic: bool = False) -> dict:
         s["positions"] = s.pop("_positions")
 
     # fees grouped by currency, and totalled into the base currency
-    fees: dict[str, float] = {}
-    stamp: dict[str, float] = {}
-    for t in state["trades"]:
-        fees[t["currency"]] = fees.get(t["currency"], 0.0) \
-            + t.get("commission", 0.0) + t.get("stamp_duty", 0.0)
-        if t.get("stamp_duty"):
-            stamp[t["currency"]] = stamp.get(t["currency"], 0.0) + t["stamp_duty"]
+    fees, stamp = fees_by_currency(state["trades"])
     fees_base = sum(v * (fx.base_per_local(snap_fx, c, base) or 0.0) for c, v in fees.items())
 
     eq_hist = state.get("equity_history", [])

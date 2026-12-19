@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Momentum — runs</title>
+<style>
+  html, body { margin: 0; background: #060606; color: #d8d8d8; min-height: 100%;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  main { padding: 16px; }
+  header { display: flex; justify-content: space-between; margin-bottom: 12px; }
+  a { color: #8ab4f8; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 10px; border-bottom: 1px solid #222; vertical-align: top; }
+  tr.run { cursor: pointer; }
+  tr.run:hover { background: #121212; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow: auto; }
+  .Failed, .Interrupted, .Late, .Problem { color: #e07a5f; }
+  .note { color: #888; }
+</style>
+</head>
+<body>
+<main>
+  <header><strong>Runs</strong><span><a href="/">Home</a> · <a href="/logout">Sign out</a></span></header>
+  <p id="note" class="note">Loading…</p>
+  <table id="runs" hidden>
+    <thead><tr><th>Job</th><th>Due</th><th>Started</th><th>Late by</th><th>Result</th><th>Audit</th></tr></thead>
+    <tbody id="body"></tbody>
+  </table>
+</main>
+<script>
+  function when(iso) {
+    var d = new Date(iso);
+    function fmt(zone) {
+      return d.toLocaleString("en-AU", { timeZone: zone, year: "numeric", month: "short",
+        day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+    return fmt("Australia/Sydney") + " Sydney (" + fmt("UTC") + " UTC)";
+  }
+  function result(r) {
+    if (r.status === "running") return "Running";
+    if (r.status === "failed") return "Failed";
+    if (r.status === "abandoned") return "Interrupted";
+    return r.late ? "Late" : "On time";
+  }
+  function audit(r) {
+    if (r.verdict === "pass") return "Passed";
+    if (r.verdict === "error") return "Problem found";
+    return "Not checked";
+  }
+  function cell(tr, text, cls) {
+    var td = document.createElement("td");
+    td.textContent = text;
+    if (cls) td.className = cls;
+    tr.appendChild(td);
+  }
+  function toggleLog(tr, id) {
+    var next = tr.nextSibling;
+    if (next && next.className === "log") { next.remove(); return; }
+    var row = document.createElement("tr");
+    row.className = "log";
+    var td = document.createElement("td");
+    td.colSpan = 6;
+    var pre = document.createElement("pre");
+    pre.textContent = "Loading…";
+    td.appendChild(pre);
+    row.appendChild(td);
+    tr.after(row);
+    fetch("/api/runs/" + id + "/log").then(function (r) {
+      if (r.status === 401) { location.href = "/login"; return null; }
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      pre.textContent = j ? (j.log || "(empty log)") : "No log available.";
+    }).catch(function () { pre.textContent = "No log available."; });
+  }
+  fetch("/api/runs").then(function (r) {
+    if (r.status === 401) { location.href = "/login"; return null; }
+    if (!r.ok) throw new Error("bad status");
+    return r.json();
+  }).then(function (j) {
+    if (!j) return;
+    var body = document.getElementById("body");
+    j.runs.forEach(function (r) {
+      var tr = document.createElement("tr");
+      tr.className = "run";
+      var res = result(r), aud = audit(r);
+      cell(tr, r.job + (r.manual ? " (manual)" : ""));
+      cell(tr, when(r.slot));
+      cell(tr, when(r.started_at));
+      cell(tr, (Math.round(r.delay_minutes * 10) / 10) + " min");
+      cell(tr, res, res);
+      cell(tr, aud, aud === "Problem found" ? "Problem" : "");
+      tr.addEventListener("click", function () { toggleLog(tr, r.id); });
+      body.appendChild(tr);
+    });
+    document.getElementById("note").hidden = j.runs.length > 0;
+    if (!j.runs.length) document.getElementById("note").textContent = "No runs yet.";
+    document.getElementById("runs").hidden = !j.runs.length;
+  }).catch(function () {
+    document.getElementById("note").textContent = "Could not load the runs. Try again shortly.";
+  });
+</script>
+</body>
+</html>
