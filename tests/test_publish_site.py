@@ -1,4 +1,4 @@
-"""The public site says how old its data is; the publish workflow is dispatch-only."""
+"""The public site says how old its data is; the publish workflow runs daily."""
 import json
 import os
 
@@ -69,13 +69,15 @@ def test_live_url_is_escaped_and_https_only(state_dir, tmp_path, monkeypatch):
     assert "Live version" not in _site(tmp_path)
 
 
-def test_publish_site_workflow_has_no_schedule_before_the_switch():
+def test_publish_site_workflow_rebuilds_daily_and_links_the_live_site():
     with open(WORKFLOW) as f:
         wf = yaml.safe_load(f)
     on = wf.get("on", wf.get(True))        # PyYAML reads the key `on` as True
-    assert set(on) == {"workflow_dispatch"}
+    assert set(on) == {"workflow_dispatch", "schedule"}
+    assert on["schedule"] == [{"cron": "30 1 * * *"}]    # after the 23:45 UTC nightly export
     text = open(WORKFLOW).read()
-    assert "schedule" not in on and "deploy-pages@v5" in text
+    assert "deploy-pages@v5" in text
+    assert "LIVE_SITE_URL: https://" in text
     assert "upload-pages-artifact@v5" in text and "git commit" not in text
     assert wf["permissions"] == {"pages": "write", "id-token": "write"} or all(
         j.get("permissions", wf["permissions"]).get("pages") == "write"

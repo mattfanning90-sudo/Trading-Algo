@@ -77,9 +77,13 @@ you've seen, and opens the Midnight home screen. Working rules:
 spec: `docs/specs/home-screen.md`.
 
 ## Where the live books run
-Three GitHub Actions jobs run the books and commit `state/` to `main`:
-`paper-trade.yml` (equity, weekdays 21:30 UTC), `fx-paper.yml` (FX, weekdays 23:00
-UTC) and `day-paper.yml` (DAYTRADER, hourly on weekdays). **Only these jobs write
-`state/`.** Measured 2026-10-10: the daily jobs start a median ~80 min late
-(worst ~8 h), and GitHub skips most of the hourly runs (2–6 of 23 a day since
-early September).
+On Railway since 2026-12-19, as three services: `worker` (`trading_algo/worker/`,
+every scheduled job), `web` (`dashboard --site`, read-only) and `postgres` (the
+books). **Only the worker writes the live books.** Job times are in
+`worker/schedule.py`. At 23:45 UTC `worker/gitsync.py` commits a copy to `state/` on
+`main`, and `publish-site.yml` rebuilds the public Pages site from it at 01:30 UTC.
+Operation and the way back: `deploy/README.md`; design:
+`docs/superpowers/specs/2026-11-14-railway-hosting-design.md`.
+
+Before that, GitHub Actions ran them. Measured 2026-10-10, its daily jobs started a
+median ~80 min late (worst ~8 h) and it skipped most hourly runs.

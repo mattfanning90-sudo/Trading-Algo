@@ -22,20 +22,32 @@ manual ``git rm``.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import fcntl
 import gc
+import glob
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
+import time
 
 from trading_algo import state_io
 from trading_algo.notifications import notify
 from trading_algo.worker.runner import redact_secrets
 
 REPO = "mattfanning90-sudo/Trading-Algo"
+# Env var: base64 of an SSH private key that can write to REPO only (a "deploy key").
+# "SECRET" in the name is what makes the log and web redaction cover it.
+DEPLOY_KEY = "GITHUB_DEPLOY_KEY_SECRET"
+# GitHub's published host key: https://api.github.com/meta (ssh_keys).
+GITHUB_HOST_KEY = ("github.com ssh-ed25519 "
+                   "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl")  # pragma: allowlist secret
+_KEY_DIR = "gitsync-ssh-"
 DEFAULT_WORKDIR = "/tmp/trading-algo-repo"
 COMMIT_MESSAGE = "chore(state): nightly export from Railway [skip ci]"
 ATTEMPTS = 3
@@ -52,6 +64,8 @@ class GitSyncError(RuntimeError):
 
 
 def remote_url() -> str:
+    if os.environ.get(DEPLOY_KEY):
+        return f"git@github.com:{REPO}.git"
     token = os.environ.get("GITHUB_TOKEN", "")
     if token:
         return f"https://x-access-token:{token}@github.com/{REPO}.git"
@@ -66,11 +80,46 @@ def redact(text: str) -> str:
     return redact_secrets(text)
 
 
+def _remove_stale_keys() -> None:
+    """A killed run can't clean up after itself. Older than an hour means dead: a step
+    is stopped after 30 minutes."""
+    for d in glob.glob(os.path.join(tempfile.gettempdir(), _KEY_DIR + "*")):
+        with contextlib.suppress(OSError):
+            if time.time() - os.path.getmtime(d) > 3600:
+                shutil.rmtree(d)
+
+
+@contextlib.contextmanager
+def _ssh_env():
+    """The environment for one git command: ``None`` (inherit) unless a deploy key is
+    set, in which case the key is on disk, owner-only, just while the command runs."""
+    secret = os.environ.get(DEPLOY_KEY)
+    if not secret:
+        yield None
+        return
+    try:
+        key = base64.b64decode("".join(secret.split()), validate=True)   # line breaks are harmless
+    except ValueError:
+        raise GitSyncError(f"{DEPLOY_KEY} is not valid base64") from None
+    with tempfile.TemporaryDirectory(prefix=_KEY_DIR) as d:
+        key_path, hosts_path = os.path.join(d, "key"), os.path.join(d, "known_hosts")
+        with open(os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(key)
+        with open(hosts_path, "w") as f:
+            f.write(GITHUB_HOST_KEY + "\n")
+        ssh = ["ssh", "-F", "/dev/null", "-i", key_path, "-o", "IdentitiesOnly=yes",
+               "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
+               "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+               "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={hosts_path}"]
+        yield {**os.environ, "GIT_SSH_COMMAND": shlex.join(ssh)}
+
+
 def _git(workdir: str, *args: str) -> str:
     """Run ``git <args>`` in ``workdir``; return stdout. Failure raises a redacted GitSyncError."""
     cmd = ["git", *args]
     try:
-        p = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
+        with _ssh_env() as env:
+            p = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, env=env)
     except OSError as e:
         raise GitSyncError(redact(f"git could not run: {e}")) from None
     if p.returncode != 0:
@@ -118,6 +167,7 @@ def _exclusive(workdir: str):
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise GitSyncError(f"another gitsync is already running on {workdir}") from None
+        _remove_stale_keys()
         yield
 
 

@@ -10,8 +10,7 @@ project was set up, the trial, the switch from GitHub, and the way back. Design:
 | Date | Matt's words | What it covers |
 |---|---|---|
 | 2026-12-06 | "set it up" | Task 18: create the Railway project in trial mode (paid resources). |
-
-The switch from GitHub (Task 20) needs its own go.
+| 2026-12-19 | "Do it all yourself" | Task 20, the switch: push and merge to `main`, turn off the five GitHub book jobs, replace the trial books with the real ones, bring in PR #108's screens, go live. Also the push credential, Tiingo key and backups choice. |
 
 ## What exists (created 2026-12-06)
 
@@ -33,13 +32,15 @@ The switch from GitHub (Task 20) needs its own go.
   | Service | Variable | Set by | Value |
   |---|---|---|---|
   | worker | `DATABASE_URL` | project file | reference to the database, main user |
-  | worker | `WORKER_MODE` | Claude | `trial` |
+  | worker | `WORKER_MODE` | Claude | `live` since the switch (`trial` before it) |
   | worker | `WEB_DB_PASSWORD` | Claude | generated, 32 random bytes |
   | web | `DATABASE_URL` | Claude | `postgresql://web_ro:${{worker.WEB_DB_PASSWORD}}@${{postgres.PGHOST}}:${{postgres.PGPORT}}/${{postgres.PGDATABASE}}` (the read-only login) |
   | web | `SESSION_SECRET` | Claude | generated, 32 random bytes |
   | web | `SITE_PASSWORD` | Claude | generated, 24 random characters, never displayed (Matt reads it himself, below) |
-  | worker, web | `TIINGO_API_SECRET` | **Matt, before the switch** | not set in the trial (see below) |
-  | worker | `ALERT_WEBHOOK_URL`, `GITHUB_TOKEN` | **Matt, at the switch only** | not set during the trial |
+  | worker | `GITHUB_DEPLOY_KEY_SECRET` | Claude, at the switch | base64 of the private half of the nightly-push key (below) |
+  | worker, web | `TIINGO_API_SECRET` | Matt, when he wants it | not set (see below) |
+  | worker | `ALERT_WEBHOOK_URL` | Matt, when he wants it | not set: until it is, the worker sends **no outside alerts** |
+  | worker | `GITHUB_TOKEN` | nobody | unused (the key wins if both are set) |
 
   The project file declares every one of these as `preserve()`, so a later `railway config apply`
   never wipes or overwrites them. Service names in `${{…}}` references are **lowercase**
@@ -66,11 +67,11 @@ line instead, and what was found along the way:
   with `tini --`, and the check reads `tini`.
 - **Scheduled backups need a Railway Pro workspace.** Railway refused them on this plan. That is
   fine for the trial: its books are copies seeded from GitHub `main`, and GitHub still runs the
-  real books. **Before the switch, Matt decides:** upgrade to Pro for daily backups, or rely on the
-  nightly export to GitHub (`gitsync`, live mode only) as the only off-Railway copy.
+  real books. Decided at the switch: no Pro for now. The nightly export to GitHub (`gitsync`) is
+  the off-Railway copy, so at worst one day of paper trades is lost. Pro can be added any time.
 - **Tiingo key not set.** The GitHub secret can't be read back, so the trial runs on Yahoo only,
-  which also tests that Yahoo answers from Railway. Matt adds `TIINGO_API_SECRET` to `worker` and
-  `web` before the switch.
+  which also tests that Yahoo answers from Railway. It did for all 250 trial runs, so the switch
+  went ahead without it. To add it, set `TIINGO_API_SECRET` on `worker` and `web`.
 - **Region** `us-west2` and one replica each were set before any data was loaded.
 
 ## Trial (Task 18 steps 5–6, then Task 19)
@@ -136,6 +137,21 @@ Railway are a parallel copy: what they do changes nothing on GitHub.
 To re-run the report:
 `railway ssh --service worker -- python -m trading_algo.worker.history --since 2026-12-07`.
 
+## The nightly push to GitHub
+
+At 23:45 UTC the worker commits the books to `main` (`chore(state): nightly export from Railway
+[skip ci]`). It signs in with a **deploy key**: an SSH key that opens this one repository and nothing
+else ([GitHub docs](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)).
+The public half is on the repo as "Railway worker nightly state push" (write access); the private half
+exists only in the worker's `GITHUB_DEPLOY_KEY_SECRET`. It has no expiry date.
+
+- **To cancel it:** `gh repo deploy-key list`, then `gh repo deploy-key delete <id>`. Pushes stop at once.
+- **To replace it:** make a new pair with `ssh-keygen -t ed25519`, add the public half with
+  `gh repo deploy-key add --allow-write`, set the variable to the base64 of the private half, and
+  delete both local files.
+- GitHub's own identity is pinned in `gitsync.py` (`GITHUB_HOST_KEY`). If GitHub ever changes it, the
+  push fails with "Host key verification failed": copy the new one from `https://api.github.com/meta`.
+
 ## Safety rules (from the build's reviews)
 
 - **Back up before replacing.** Run `state_io export` (or check Railway's latest backup) before
@@ -152,8 +168,13 @@ To re-run the report:
 
 ## The way back to GitHub
 
-1. Stop the worker (`railway down --service worker`, or set its replicas to 0).
-2. Export and commit: `railway ssh --service worker -- python -m trading_algo.worker.gitsync sync`
-   (it needs `WORKER_MODE=live` and `GITHUB_TOKEN`), or `state_io export` plus a manual commit.
-3. `gh workflow enable` the five book workflows and restore their `schedule:` blocks.
+Do this when no job is running or due (the worker's log prints the next one).
+
+1. Export and commit, while the worker is still up: `railway ssh --service worker -- python -m
+   trading_algo.worker.gitsync sync` (needs `WORKER_MODE=live` and the deploy key), or
+   `state_io export` plus a manual commit.
+2. Stop the worker (`railway down --service worker`, or set its replicas to 0).
+3. Uncomment the `schedule:` blocks in the five book workflows, push, then `gh workflow enable` each.
 4. Remove the `publish-site.yml` schedule.
+
+The tag `pre-railway` marks `main` as it was just before the switch.

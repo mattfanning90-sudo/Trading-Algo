@@ -10,7 +10,8 @@ the text that encodes the agreed publishing scheme instead:
   swallowed failures;
 * ONE `github-pages` concurrency group across exactly the three audited Pages
   publishers (day-paper + fx-paper + fx-swarm);
-* day-paper's cron never fires at hour 23 (fx-paper's nightly owns it);
+* the jobs the Railway worker runs have no schedule here, and day-paper's
+  commented-out cron still skips hour 23 (fx-paper's nightly owns it);
 * ONE shared site builder (scripts/build_site.sh) with defensive env defaults,
   no `dashboard --all` (its build_index output was being clobbered), and a
   per-account FX export loop;
@@ -19,6 +20,8 @@ the text that encodes the agreed publishing scheme instead:
 import pathlib
 import re
 import subprocess
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WF_DIR = ROOT / ".github" / "workflows"
@@ -94,7 +97,15 @@ def test_no_other_workflow_claims_the_pages_group():
             assert "group: github-pages" not in text, name
 
 
-def test_day_paper_cron_never_fires_at_hour_23():
+def test_the_jobs_railway_runs_have_no_github_schedule():
+    """Two writers would fight over state/: GitHub must not run these on a timer or a push."""
+    for name in (*STATE_WORKFLOWS, "monthly-report.yml"):
+        wf = yaml.safe_load(_wf(name))
+        assert set(wf.get("on", wf.get(True))) == {"workflow_dispatch"}, name   # `on` parses as True
+
+
+def test_day_paper_way_back_schedule_still_skips_hour_23():
+    """The commented-out cron is what the way back (deploy/README.md) uncomments."""
     text = _wf("day-paper.yml")
     assert re.search(r'cron:\s*"7 0-22 \* \* 1-5"', text), (
         "day-paper must fire hourly 00-22 only; hour 23 belongs to fx-paper")

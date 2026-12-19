@@ -23,7 +23,7 @@ def test_dockerignore_excludes_state_and_bulk():
 def test_dockerfile_shape():
     d = _read("Dockerfile")
     assert "FROM python:3.11-slim" in d
-    assert "--no-install-recommends tzdata git tini" in d
+    assert "--no-install-recommends tzdata git openssh-client tini" in d
     assert "WORKDIR /app" in d
     assert "pip install --no-cache-dir -r requirements.txt" in d
     assert "COPY . ." in d
@@ -60,7 +60,7 @@ def test_railway_file_has_no_secret_literals():
     for name in ("WEB_DB_PASSWORD", "TIINGO_API_SECRET", "SESSION_SECRET", "SITE_PASSWORD"):
         assert f"{name}: preserve()" in t, name
     worker = t[t.index('service("worker"'):]
-    for name in ("WORKER_MODE", "GITHUB_TOKEN", "ALERT_WEBHOOK_URL"):
+    for name in ("WORKER_MODE", "GITHUB_TOKEN", "GITHUB_DEPLOY_KEY_SECRET", "ALERT_WEBHOOK_URL"):
         assert f"{name}: preserve()" in worker, name
 
 

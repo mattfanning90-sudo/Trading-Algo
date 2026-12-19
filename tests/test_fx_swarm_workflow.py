@@ -10,7 +10,7 @@ WF = pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "fx
 
 def test_swarm_workflow_exists_and_has_required_shape():
     text = WF.read_text()
-    assert "schedule:" in text and "cron:" in text
+    assert "workflow_dispatch:" in text                   # kept for the way back; Railway runs it
     assert "contents: write" in text                     # commit state back
     assert "trading_algo.forex.evolve" in text           # breeder step
     assert "trading_algo.forex.champions" in text         # promotion step

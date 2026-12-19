@@ -17,9 +17,9 @@ books, an IBKR execution layer and a scheduler. Alongside it: a self-contained
 - **Every other doc:** `docs/README.md` — the catalogue, with each doc's purpose
   and whether it is current, active or an archive. Check it before reading a
   long doc.
-- **The live books** run on GitHub Actions, which alone write `state/` and commit
-  it to `main`. A local checkout's `state/` is usually stale; never edit it by
-  hand or point a synthetic run at it.
+- **The live books** run on Railway (`trading_algo/worker/`) and live in its
+  Postgres. `main`'s `state/` is a nightly export of them; never edit it by hand
+  or point a synthetic run at it. Runbook: `deploy/README.md`.
 - **The one weight function** is `strategy.compute_targets` (invariant 3); the one
   measurement layer is `metrics.py`.
 
@@ -33,6 +33,8 @@ python -m trading_algo.verify [--json --strict]     # audit every live book
 python -m trading_algo.dashboard --account full     # terminal dashboard :8787
 python -m trading_algo.home [--browser]             # Mac home screen
 python -m trading_algo.forex.engine --once          # one FX cycle (all books)
+python -m trading_algo.worker.history --since DATE  # live runs (needs DATABASE_URL)
+python -m trading_algo.state_io {export,import,compare}   # Postgres <-> state/ files
 ```
 Full list with explanations: `README.md` → Quick start; FX:
 `trading_algo/forex/CLAUDE.md`.

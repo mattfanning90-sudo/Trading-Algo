@@ -1,9 +1,10 @@
 # Rebuilds the public Pages site from the state/ the Railway worker commits to
-# main. Dispatch-only until the switch (Task 20) adds the daily schedule,
-# because until then the book workflows still publish Pages. Makes no commit.
+# main every night (23:45 UTC). The only scheduled Pages publisher. No commit.
 name: Publish site
 
 on:
+  schedule:
+    - cron: "30 1 * * *"     # daily, after the nightly export
   workflow_dispatch:
 
 permissions:
@@ -26,6 +27,7 @@ jobs:
         env:
           MOMENTUM_STATE_DIR: ${{ github.workspace }}/state
           FX_STATE_DIR: ${{ github.workspace }}/state
+          LIVE_SITE_URL: https://web-production-67da38ef.up.railway.app
           NEWS_API_KEY: ${{ secrets.NEWS_API_KEY }}
         run: bash scripts/build_site.sh
       - uses: actions/upload-pages-artifact@v5

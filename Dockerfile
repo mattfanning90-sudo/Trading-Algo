@@ -1,9 +1,9 @@
 FROM python:3.11-slim
 
-# tzdata: ZoneInfo('Australia/Sydney'); git: the worker's gitsync step;
+# tzdata: ZoneInfo('Australia/Sydney'); git + openssh-client: the worker's gitsync step;
 # tini: PID 1 that reaps orphans (the worker kills step process groups).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata git tini \
+    && apt-get install -y --no-install-recommends tzdata git openssh-client tini \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

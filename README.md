@@ -207,21 +207,17 @@ python -m trading_algo.sweep --region ASX            # Sharpe grid + verdict
 python -m trading_algo.sweep --metric Calmar         # all sleeves, another metric
 ```
 
-## Automated cloud runs (GitHub Actions)
+## Automated cloud runs (Railway)
 
-`.github/workflows/paper-trade.yml` runs the engine **in the cloud on a schedule**
-— no machine of yours needs to be on. Each run: rebalances/marks the `full`
-paper account, commits the updated state to `state/`, regenerates the standalone
-dashboard, and publishes it to **GitHub Pages** (a real URL you can visit).
+The paper books run **in the cloud on Railway** — no machine of yours needs to be
+on. One worker runs every scheduled job and stores the books in Postgres; a web
+service shows them at <https://web-production-67da38ef.up.railway.app>. Every night
+the worker commits a copy of the books to `state/` on `main`, and
+`.github/workflows/publish-site.yml` rebuilds the **GitHub Pages** site from it.
+Setup, operation and the way back: `deploy/README.md`.
 
-One-time setup in the repo's **Settings**:
-
-1. **Pages** → Build and deployment → Source: **GitHub Actions**.
-2. **Actions → General** → Workflow permissions: **Read and write**.
-3. `schedule:` only fires on the **default branch**, so merge this branch to
-   `main` for the cron to start. Until then, trigger it manually via
-   **Actions → Paper Trade & Publish Dashboard → Run workflow** (pick `real` or
-   `synthetic`).
+The five GitHub workflows that used to run the books (`paper-trade`, `fx-paper`,
+`day-paper`, `fx-swarm`, `monthly-report`) are kept, switched off, for the way back.
 
 `backtest.yml` is a **manual real-data backtest**: Actions → "Backtest (real
 data)" → Run workflow. GitHub runners have internet, so it fetches live Yahoo
@@ -229,9 +225,7 @@ prices, runs the full AUD portfolio backtest vs the benchmark, and posts the
 report to the run **Summary** (plus a downloadable artifact). Locally:
 `python -m trading_algo.report` (add `--point-in-time` / `--synthetic`).
 
-`ci.yml` runs the test suite on every push / PR. The scheduled job uses **real**
-market data by default; if Yahoo is rate-limiting in CI, run it in `synthetic`
-mode (the dashboard still publishes, just on synthetic prices).
+`ci.yml` runs the test suite on every push / PR.
 
 ## Risk controls
 

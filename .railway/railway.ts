@@ -19,7 +19,7 @@
 //   - Web DATABASE_URL is preserve(): it is the read-only role's (web_ro) URL,
 //     composed in Railway from worker.WEB_DB_PASSWORD and the postgres host, port
 //     and database references. The exact template is in deploy/README.md.
-//   - Worker WORKER_MODE, GITHUB_TOKEN and ALERT_WEBHOOK_URL are dashboard-owned
+//   - Worker WORKER_MODE, GITHUB_DEPLOY_KEY_SECRET and ALERT_WEBHOOK_URL are Railway-owned
 //     (preserve()): WORKER_MODE=trial during the trial; the other two are set only
 //     at the switch, when the worker is meant to commit state / send alerts.
 //   - Scheduled volume backups need a Railway Pro workspace (refused on 2026-12-06).
@@ -59,6 +59,7 @@ export default defineRailway(() => {
       DATABASE_URL: db.env.DATABASE_URL,
       WORKER_MODE: preserve(),
       GITHUB_TOKEN: preserve(),
+      GITHUB_DEPLOY_KEY_SECRET: preserve(),
       ALERT_WEBHOOK_URL: preserve(),
       WEB_DB_PASSWORD: preserve(),
       TIINGO_API_SECRET: preserve(),

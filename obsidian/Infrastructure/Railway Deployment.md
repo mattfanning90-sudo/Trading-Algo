@@ -4,13 +4,17 @@ type: research
 tags: [trading, infrastructure, deployment, postgres, research]
 created: 2026-07-25
 up: ["[[Multi-Region Momentum]]"]
-status: not-started
+status: live
 ---
 
 # 🚄 Railway Deployment — what it would take
 
-Research capture from a 2026-07-25 session. **Nothing here is built yet**; no
-Dockerfile, `railway.json` or Postgres backend exists in the repo.
+> [!success] Live since 2026-12-19
+> The paper books run on Railway with Postgres. What was built:
+> `docs/superpowers/plans/2026-11-14-railway-hosting-piece1.md`; how to operate it:
+> `deploy/README.md`. Everything below is the original research, kept as it was written.
+
+Research capture from a 2026-07-25 session.
 
 ## Where things stand today
 

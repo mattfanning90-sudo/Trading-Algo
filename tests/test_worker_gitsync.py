@@ -1,7 +1,11 @@
 """gitsync: nightly export to main, bootstrap from main. Local bare repos only."""
+import base64
 import json
+import os
+import shlex
 import sqlite3
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -175,6 +179,64 @@ def test_token_never_appears_in_output(tmp_path, monkeypatch, capsys):
     cap = capsys.readouterr()
     assert TOKEN not in str(ei.value) and TOKEN not in cap.out + cap.err
     assert TOKEN not in repr(sent)
+
+
+@pytest.mark.parametrize("wrapped", [False, True], ids=["one-line", "with-line-breaks"])
+def test_deploy_key_signs_git_in_over_ssh_and_leaves_nothing_behind(tmp_path, monkeypatch, wrapped):
+    key = "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----\n"
+    secret = base64.b64encode(key.encode()).decode()
+    if wrapped:      # what `base64` prints on Linux
+        secret = secret[:20] + "\n" + secret[20:] + "\n"
+    monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
+    monkeypatch.setenv(gitsync.DEPLOY_KEY, secret)
+    assert gitsync.remote_url() == f"git@github.com:{gitsync.REPO}.git"   # the key wins over a token
+    seen = {}
+
+    def fake(cmd, **kw):
+        ssh = shlex.split(kw["env"]["GIT_SSH_COMMAND"])
+        path = Path(ssh[ssh.index("-i") + 1])
+        hosts = Path(next(a for a in ssh if a.startswith("UserKnownHostsFile=")).split("=", 1)[1])
+        seen.update(path=path, text=path.read_text(), mode=path.stat().st_mode & 0o777,
+                    hosts=hosts.read_text(), ssh=ssh)
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=f"boom {secret}")
+    monkeypatch.setattr(gitsync.subprocess, "run", fake)
+    with pytest.raises(gitsync.GitSyncError) as ei:
+        gitsync._git(str(tmp_path), "fetch")
+    assert secret not in str(ei.value)
+    assert seen["text"] == key and seen["mode"] == 0o600 and not seen["path"].exists()
+    assert seen["hosts"].startswith("github.com ssh-ed25519 ")
+    assert "StrictHostKeyChecking=yes" in seen["ssh"] and "IdentitiesOnly=yes" in seen["ssh"]
+    assert "ServerAliveInterval=15" in seen["ssh"]     # a stalled connection ends by itself
+
+
+def test_a_key_left_by_a_killed_run_is_removed_but_a_fresh_one_is_not(tmp_path, monkeypatch):
+    monkeypatch.setattr(gitsync.tempfile, "tempdir", str(tmp_path))
+    old, fresh = tmp_path / "gitsync-ssh-old", tmp_path / "gitsync-ssh-fresh"
+    for d in (old, fresh):
+        d.mkdir()
+        (d / "key").write_text("k")
+    hours_ago = time.time() - 7200
+    os.utime(old, (hours_ago, hours_ago))
+    with gitsync._exclusive(str(tmp_path / "wd")):
+        assert not old.exists() and fresh.exists()
+
+
+def test_a_damaged_deploy_key_is_a_clear_error_that_hides_the_key(tmp_path, monkeypatch):
+    monkeypatch.setenv(gitsync.DEPLOY_KEY, "not*base64*at*all")
+    with pytest.raises(gitsync.GitSyncError) as ei:
+        gitsync._git(str(tmp_path), "status")
+    assert gitsync.DEPLOY_KEY in str(ei.value) and "not*base64" not in str(ei.value)
+
+
+def test_without_a_deploy_key_git_runs_exactly_as_before(tmp_path, monkeypatch):
+    monkeypatch.delenv(gitsync.DEPLOY_KEY, raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    assert gitsync.remote_url() == f"https://github.com/{gitsync.REPO}.git"
+    envs = []
+    monkeypatch.setattr(gitsync.subprocess, "run", lambda cmd, **kw: (
+        envs.append(kw.get("env")), subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))[1])
+    gitsync._git(str(tmp_path), "status")
+    assert envs == [None]
 
 
 def test_sync_refuses_in_trial_mode(monkeypatch, capsys):

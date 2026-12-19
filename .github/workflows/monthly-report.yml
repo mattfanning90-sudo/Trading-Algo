@@ -8,8 +8,11 @@ name: Monthly Book Report
 #   Actions → "Monthly Book Report" → Run workflow
 
 on:
-  schedule:
-    - cron: "0 3 1 * *"      # 03:00 UTC on the 1st
+  # No schedule since the switch to Railway (2026-12-19): the Railway worker runs this
+  # job now, and two writers would fight over state/. This workflow is also disabled.
+  # Going back: deploy/README.md, then uncomment.
+  # schedule:
+  #   - cron: "0 3 1 * *"      # 03:00 UTC on the 1st
   workflow_dispatch: {}
 
 permissions:
