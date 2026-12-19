@@ -307,12 +307,49 @@ ACCOUNTS: dict[str, dict] = {
     "partner":    {"capital": DEFAULT_CAPITAL, "profile": "conservative",
                    "source": "auto"},
     "daytrader":  {"capital": 10_000.0, "profile": "intraday", "bar": "60m",
-                   "source": "yahoo"},
+                   "source": "yahoo",
+                   # Holding policy from the 2026-12-12 per-book sweep (see
+                   # POLICY_EVIDENCE). Brakes cut the held-out loss, they did
+                   # NOT find an edge: this book still back-tests negative.
+                   "params": {"entry_threshold": 0.12, "exit_threshold": 0.05,
+                              "min_hold_bars": 20}},
     # universe-locked => never receives the FX-trained neural agent
     # (see fx_book.run_once ML gate).
     "multiasset": {"capital": 10_000.0, "profile": "balanced",
-                   "source": "yahoo", "symbols": MULTI_ASSET_UNIVERSE},
+                   "source": "yahoo", "symbols": MULTI_ASSET_UNIVERSE,
+                   # Per-book, NOT on 'balanced': matt shares that profile and
+                   # its own sweep said the same brakes hurt it out of sample.
+                   "params": {"entry_threshold": 0.12, "exit_threshold": 0.05,
+                              "min_hold_bars": 5}},
 }
+
+# The evidence behind each book's "params" above: `policy_sweep --account`,
+# real data, fit on the first 70% and judged ONCE on the untouched 30% by the
+# rule fixed before the runs (adopt only if the train-chosen setting beats
+# knobs-off held out on BOTH Sharpe and return). GitHub Actions runs
+# 48977480237 / 48977482151 / 48977484125 / 48977486037 on 2026-12-12.
+#   book        held-out Sharpe   held-out return    verdict
+#   daytrader   -6.19 vs -11.55   -8.1% vs -31.5%    ADOPT (still losing)
+#   multiasset   0.06 vs  -0.06  +29.7% vs +18.1%    ADOPT (Sharpe ~ zero)
+#   matt        -1.04 vs  -0.22   +4.0% vs +18.6%    keep off
+#   partner     -1.61 vs  -0.45   +2.7% vs +17.5%    keep off
+# Both adopted settings sit at the EDGE of the grid (entry 0.12 is its largest
+# value; daytrader's 20-bar hold too), so the neighbourhood check was one-sided
+# and the optimum may lie beyond it. Re-sweep with a wider grid before tuning
+# further; four books were tested, so treat a single pass with some suspicion.
+POLICY_EVIDENCE = "fx_config.py comment above ACCOUNTS' per-book params"
+
+
+def account_params(account: str | None, profile_name: str) -> FXParams:
+    """A book's live parameters: its profile plus its per-book "params"
+    overrides from ACCOUNTS. EVERY surface that acts for or reports on a
+    specific book (paper run, backtest, sweep, dashboards, audit, swarm) must
+    use this, so they cannot describe different books. Read from the static
+    registry, not the persisted state, so an existing book picks a change up on
+    its next run without a re-init."""
+    p = profile(profile_name)
+    over = (ACCOUNTS.get(account or "") or {}).get("params")
+    return p.with_overrides(**over) if over else p
 
 # What every FX surface has to say about these books, in ONE place so the
 # terminal SPA and the published static page cannot state different things.

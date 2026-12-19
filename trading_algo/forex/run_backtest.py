@@ -195,7 +195,10 @@ def main(argv: list[str] | None = None) -> None:
 
     names = profile_names() if args.compare else [prof]
     for name in names:
-        res = run_backtest(panel, profile(name), pool=pool, initial_capital=capital)
+        # The book's own run gets its per-book overrides; --compare's other
+        # profiles stay plain so the comparison is profile against profile.
+        params = cfg.account_params(args.account if name == prof else None, name)
+        res = run_backtest(panel, params, pool=pool, initial_capital=capital)
         _print_result(name, res)
         # --compare runs every profile, but only the book's own one is cached.
         if (args.account or args.out) and name == prof:

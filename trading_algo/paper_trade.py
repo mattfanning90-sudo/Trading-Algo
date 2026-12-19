@@ -40,7 +40,7 @@ import pandas as pd
 
 from . import config as cfg
 from . import signals as sig
-from . import (attribution, data, data_quality, fees, fx, metrics,
+from . import (attribution, data, data_quality, fees, fx, local_perf, metrics,
                notifications, pnl, profiles, promotion, risk_breaker, storage,
                strategy, tca)
 from . import state_schema
@@ -1278,11 +1278,17 @@ def _run_daily_locked(account: str, synthetic: bool) -> None:
     # F4: on a monthly rebalance, optionally true sleeves back to target
     # allocation (cash transfers, FX spread charged). Default off; needs >1 sleeve
     # AND a complete valuation (every sleeve fresh & priced) so the cross is sound.
+    # Cash the true-up moves AFTER this run's mark, per sleeve in local currency:
+    # the local-currency history needs it so a transfer never reads as return.
+    true_up_flows: dict[str, float] = {}
     if (cfg.PAPER_ALLOCATION_REBALANCE and rebalanced_this_run and not halted
             and all_valued and len(state["sleeves"]) > 1):
+        cash_before = {k: float(sl["cash"]) for k, sl in state["sleeves"].items()}
         fx_cost = rebalance_allocations(
             state["sleeves"], snap, state.get("allocations") or cfg.ALLOCATIONS,
             px_by_region)
+        true_up_flows = {k: float(sl["cash"]) - cash_before[k]
+                         for k, sl in state["sleeves"].items()}
         if fx_cost:
             state["fx_rebalance_cost"] = state.get("fx_rebalance_cost", 0.0) + fx_cost
             print(f"  ↔ allocation true-up — FX cost {fx_cost:,.2f} {cfg.BASE_CURRENCY}")
@@ -1367,6 +1373,12 @@ def _run_daily_locked(account: str, synthetic: bool) -> None:
         sleeve_row: dict[str, str | float] = {"date": report_date}
         sleeve_row.update({k: round(v[2], 2) for k, v in breakdown.items()})
         state.setdefault("sleeve_history", []).append(sleeve_row)
+        # Same mark in each sleeve's OWN currency + the rate it was valued at,
+        # so the strategy can be judged apart from FX (see local_perf).
+        rates = {k: fx.base_per_local(snap, ccy, cfg.BASE_CURRENCY)
+                 for k, (_loc, ccy, _base) in breakdown.items()}
+        state.setdefault(local_perf.KEY, []).append(
+            local_perf.make_row(report_date, breakdown, rates, true_up_flows))
     save_state(account, state)
 
     pnl = attribution.since_inception(state, combined)
@@ -1374,6 +1386,10 @@ def _run_daily_locked(account: str, synthetic: bool) -> None:
           f"({pnl:+.2%} since inception)")
     for k, (loc, ccy, base) in breakdown.items():
         print(f"    {k:<5} {loc:>12,.0f} {ccy}  ->  {base:>12,.0f} {cfg.BASE_CURRENCY}")
+    try:                     # reporting only — must never fail a trading run
+        print(local_perf.format_report(local_perf.report(state, account)))
+    except Exception as exc:                          # pragma: no cover
+        print(f"  (local-currency report unavailable: {exc!r})")
 
 
 # ---------------------------------------------------------------------------

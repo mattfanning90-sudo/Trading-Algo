@@ -244,7 +244,7 @@ def _panel_for(account: str, synthetic: bool):
 
 def run_account(account: str, *, synthetic: bool, generations: int, pop: int,
                 seed: int, profile_name: str, holdout: float) -> "EvolutionLog":
-    p = cfg.profile(profile_name)
+    p = cfg.account_params(account, profile_name)
     panel = _panel_for(account, synthetic)
     if not panel:
         raise SystemExit("No FX data (offline? use --synthetic).")

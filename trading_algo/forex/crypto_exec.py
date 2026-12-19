@@ -237,7 +237,8 @@ def main(argv: list[str] | None = None) -> None:
 
     state = fx_book.load_state(args.account)
     symbols = list(state.get("symbols") or crypto_data.CRYPTO_UNIVERSE)
-    p = profile(state.get("profile", "balanced"))
+    from .fx_config import account_params
+    p = account_params(state.get("account"), state.get("profile", "balanced"))
     panel = feeds.load(symbols, synthetic=args.synthetic, interval=args.bar,
                        source="crypto", exchange=args.exchange)
     if not panel:

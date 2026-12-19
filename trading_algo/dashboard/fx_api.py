@@ -55,7 +55,7 @@ def _f(v, default=0.0):
 
 def _profile_params(state: dict) -> fxcfg.FXParams:
     try:
-        return fxcfg.profile(state.get("profile", "balanced"))
+        return fxcfg.account_params(state.get("account"), state.get("profile", "balanced"))
     except KeyError:
         return fxcfg.FXParams()
 
