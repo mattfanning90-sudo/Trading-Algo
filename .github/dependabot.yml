@@ -1,8 +1,8 @@
 version: 2
 updates:
-  # Python runtime + dev dependencies (requirements.txt / pyproject.toml).
+  # The exact Python versions the live app runs (deploy/constraints.txt).
   - package-ecosystem: pip
-    directory: "/"
+    directory: "/deploy"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

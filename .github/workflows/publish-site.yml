@@ -12,6 +12,9 @@ permissions:
   pages: write         # publish the site
   id-token: write      # required by deploy-pages
 
+env:
+  PIP_CONSTRAINT: deploy/constraints.txt   # the versions the live worker runs
+
 jobs:
   build:
     runs-on: ubuntu-latest

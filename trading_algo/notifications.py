@@ -45,9 +45,18 @@ register_channel("log", _log_channel)   # always-available default
 WEBHOOK_TIMEOUT_SECONDS = 10
 
 
-def _is_ntfy(url: str) -> bool:
+_NTFY_HOSTS = ("ntfy.sh", "www.ntfy.sh")
+_DISCORD_HOSTS = ("discord.com", "discordapp.com")
+# Discord's cap on `content`; a longer one is refused, not shortened.
+# https://docs.discord.com/developers/resources/webhook#execute-webhook
+DISCORD_MAX_CHARS = 2000
+# Discord answers urllib's default "Python-urllib/3.x" with 403 (error 1010).
+USER_AGENT = "trading-algo-alerts/1.0"
+
+
+def _host_in(url: str, hosts: tuple[str, ...]) -> bool:
     try:
-        return urllib.parse.urlparse(url).hostname in ("ntfy.sh", "www.ntfy.sh")
+        return urllib.parse.urlparse(url).hostname in hosts
     except Exception:
         return False
 
@@ -55,9 +64,9 @@ def _is_ntfy(url: str) -> bool:
 def _webhook_channel(payload: dict) -> None:
     """POST the payload as JSON to ``$ALERT_WEBHOOK_URL``.
 
-    Slack, Discord and ntfy.sh all accept a bare JSON body and render a ``text``
-    field, so one shape reaches any of them with no per-provider code and no new
-    dependency (stdlib ``urllib`` only).
+    Slack renders a ``text`` field. Discord ignores it and requires ``content``,
+    ntfy.sh renders the raw body, so those two are told apart by host. Stdlib
+    ``urllib`` only.
 
     Two deliberate properties:
 
@@ -73,14 +82,16 @@ def _webhook_channel(payload: dict) -> None:
         return
     line = (f"[{payload.get('level', 'info').upper()}] "
             f"{payload.get('event')}: {payload.get('message')}")
-    if _is_ntfy(url):
+    if _host_in(url, _NTFY_HOSTS):
         # ntfy renders the raw request BODY as the notification text, so posting
         # JSON there puts a wall of escaped braces on your phone. Verified
         # against the live service before special-casing it.
         data, ctype = line.encode(), "text/plain; charset=utf-8"
     else:
         body = dict(payload)
-        body.setdefault("text", line)       # Slack/Discord both render `text`
+        body.setdefault("text", line)       # what Slack renders
+        if _host_in(url, _DISCORD_HOSTS):
+            body["content"] = line[:DISCORD_MAX_CHARS]
         data, ctype = json.dumps(body).encode(), "application/json"
     # Pin the scheme. $ALERT_WEBHOOK_URL is operator-supplied, and `urlopen`
     # would otherwise accept file:// — which on a POST is a local write
@@ -88,7 +99,8 @@ def _webhook_channel(payload: dict) -> None:
     if urllib.parse.urlparse(url).scheme not in ("https", "http"):
         return
     req = urllib.request.Request(
-        url, data=data, headers={"Content-Type": ctype}, method="POST")
+        url, data=data, method="POST",
+        headers={"Content-Type": ctype, "User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=WEBHOOK_TIMEOUT_SECONDS):  # nosec B310 - scheme pinned above
         pass
 

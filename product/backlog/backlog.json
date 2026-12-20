@@ -494,6 +494,16 @@
           "claim": "Since 2026-12-19 the Railway worker runs the monthly report (03:00 UTC on the 1st). The tearsheets are printed into the run log, which only Matt can read on the Runs page; the files go to a temporary folder that nothing publishes. GitHub kept them as a download, so AC1 needs a new home for the dated file. First run due 2027-01-01.",
           "source": "trading_algo/worker/jobs.py:78,106-113; .github/workflows/monthly-report.yml (disabled)",
           "confidence": "high"
+        },
+        {
+          "claim": "2026-12-20: the Runs page lists every monthly report in its own section, however old. Before, only the newest 200 runs were listed (about a week), so a report would have dropped off the page. It is still text in the run log, for Matt only; AC1's equity curve is not there.",
+          "source": "trading_algo/worker/history.py:recent_runs; trading_algo/dashboard/static/runs.html",
+          "confidence": "high"
+        },
+        {
+          "claim": "2026-12-20: a trial of the monthly report on a copy of the live books found its live-vs-backtest section crashing for SMALL, ULTRA and EXPERIMENTAL, because each holds 2026-12-15 twice. Fixed: a day saved twice counts once, at its last value.",
+          "source": "trading_algo/attribution.py:equity_series; tests/test_attribution.py",
+          "confidence": "high"
         }
       ],
       "role_reviews": {
@@ -711,6 +721,16 @@
         {
           "claim": "The gate does not catch a half-finished trading day. On 2026-12-17 and 12-18 GitHub ran the equity job while the ASX was open and saved that day's price as if the day had ended (2 of 10 runs). Railway avoids it by running at 21:30 UTC, when every market is closed, so it is the timing that protects the book, not the gate.",
           "source": "docs/superpowers/specs/2026-11-14-railway-hosting-trial.md; scripts/check_asx_partial_bars.py",
+          "confidence": "high"
+        },
+        {
+          "claim": "FIXED IN CODE 2026-12-20: the paper run drops a price row whose market has not closed, so a run made up late (the worker allows 6 hours, which reaches the ASX open) uses the last finished day.",
+          "source": "trading_algo/calendars.py:session_finished; trading_algo/paper_trade.py:_run_daily_locked; tests/test_paper_trade.py",
+          "confidence": "high"
+        },
+        {
+          "claim": "It happened to US prices too: GitHub's run of 2026-12-15 15:32 UTC (New York open) saved that day's value for SMALL, ULTRA and EXPERIMENTAL; the next run's feed ended a day earlier and saved 12-14 after it, then 12-15 was saved again. No trade used it. The history now only moves forward. The extra row is still in those three books.",
+          "source": "state/paper_state_small.json at 6964c74, 306b2e3, b381574; trading_algo/paper_trade.py:_run_daily_locked",
           "confidence": "high"
         }
       ],
@@ -1280,6 +1300,11 @@
         {
           "claim": "REGRESSED 2026-12-19: the books moved to Railway, where ALERT_WEBHOOK_URL is not set (GitHub will not reveal its stored value). Until Matt adds it to the worker, a breaker halt or failed job shows only on the website and in the logs, so AC3 is UNMET. No code is needed: config.NOTIFY_CHANNEL is already \"webhook\".",
           "source": "deploy/README.md (variables table); trading_algo/config.py:350",
+          "confidence": "high"
+        },
+        {
+          "claim": "2026-12-20: Discord addresses would never have worked: it refuses Python's default sender name (403, error 1010) and needs a `content` field. Both fixed; not yet tried against a real Discord address.",
+          "source": "trading_algo/notifications.py; tests/test_notifications.py",
           "confidence": "high"
         }
       ],
@@ -2773,9 +2798,9 @@
     },
     {
       "id": "F26",
-      "title": "Four universe symbols return no data (MMC, AHT.L, BDEV.L, PHNX.L)",
+      "title": "Dead universe symbols (MMC, AHT.L, BDEV.L, PHNX.L, FLTR.L)",
       "epic": "data-integrity",
-      "status": "proposed",
+      "status": "in_progress",
       "owner_role": "chief_engineer",
       "problem": "Four universe symbols return no data from Yahoo: MMC (US) and AHT.L, BDEV.L, PHNX.L (FTSE). Every US and FTSE run therefore ranks a smaller universe than intended; measurement truth's new dead_tickers alert says so on every load.",
       "hypothesis": "If each dead symbol is mapped to its current listing (renamed) or removed (delisted or acquired), the dead_tickers alert stops firing and each sleeve again ranks its full intended universe.",
@@ -2793,6 +2818,11 @@
         {
           "claim": "UNCHANGED 2026-12-20: all four symbols are still in the universes.",
           "source": "trading_algo/universes.py:35,56,59,61",
+          "confidence": "high"
+        },
+        {
+          "claim": "FIXED IN CODE 2026-12-20: MMC is now MRSH, BDEV.L is BTRW.L and PHNX.L is SDLF.L (renamed, each with prices back to 2012). AHT.L and FLTR.L are removed (moved or cancelled their London listing). FLTR.L was a fifth: one stray day of prices kept it out of the dead_tickers alert. Reasons and sources are in docs/DATA_FEEDS.md.",
+          "source": "trading_algo/universes.py; docs/DATA_FEEDS.md; tests/test_regions.py",
           "confidence": "high"
         }
       ],

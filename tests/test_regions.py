@@ -91,3 +91,13 @@ def test_every_funded_region_is_registered():
     for key in config.ALLOCATIONS:
         assert key in all_region_keys(), f"{key} is funded but not registered"
     assert abs(sum(config.ALLOCATIONS.values()) - 1.0) < 1e-9
+
+
+def test_share_codes_that_no_longer_trade_are_gone():
+    """Renamed, or no longer listed in London (docs/DATA_FEEDS.md has each reason).
+    Yahoo returns nothing for them, or one stray day for FLTR.L."""
+    us, ftse = get_region("US").universe, get_region("FTSE").universe
+    assert "MMC" not in us and "MRSH" in us
+    for dead in ("AHT.L", "BDEV.L", "PHNX.L", "FLTR.L"):
+        assert dead not in ftse, dead
+    assert "BTRW.L" in ftse and "SDLF.L" in ftse

@@ -120,3 +120,10 @@ def test_trades_to_date_counts_fills_not_dividends():
                         "shares": 10, "fill": 0.5, "commission": 0.0,
                         "currency": "USD"})
     assert "| Trades to date | 1 |" in tearsheet.account_tearsheet(s)
+
+
+def test_a_day_saved_twice_does_not_invent_a_drawdown():
+    """The mid-session 90.0 was replaced by 103.0 later the same day."""
+    eh = [["2026-12-11", 100.0], ["2026-12-15", 90.0], ["2026-12-14", 102.0],
+          ["2026-12-15", 103.0]]
+    assert tearsheet._annualised(eh)["max_drawdown"] == 0.0

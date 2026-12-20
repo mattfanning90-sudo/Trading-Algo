@@ -150,6 +150,16 @@ def test_recent_runs_are_newest_first_and_capped(conn):
                             "status", "verdict", "manual"}
 
 
+def test_monthly_reports_stay_listed_after_daily_runs_push_them_out(conn):
+    """About 26 runs a weekday, so the newest 200 cover little more than a week
+    and a monthly report would drop off the Runs page long before the next one."""
+    _seed(conn, "monthly_report", datetime(2026, 11, 1, 3, tzinfo=UTC))
+    for h in range(5):
+        _seed(conn, "daytrader", MON.replace(hour=h, minute=7))
+    rows = history.recent_runs(conn, limit=3)
+    assert [r["job"] for r in rows] == ["daytrader"] * 3 + ["monthly_report"]
+
+
 def test_run_log_returns_one_runs_log(conn):
     _seed(conn, "fx", MON.replace(hour=23), log="hello")
     rid = history.recent_runs(conn, 1)[0]["id"]

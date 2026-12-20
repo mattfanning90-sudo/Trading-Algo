@@ -376,6 +376,57 @@ def test_unfunded_region_paper_init_succeeds(account, paper_cycle):
     assert state["equity_history"][-1][1] > 0
 
 
+def test_a_new_book_records_the_cash_each_sleeve_opened_with(account, paper_cycle):
+    """The audit replays the ledger from this; the opening exchange rate is
+    otherwise lost the first time the rates are refreshed."""
+    pt.init_account(account, capital=100_000, synthetic=True)
+    opened = {k: s["cash"] for k, s in pt.load_state(account)["sleeves"].items()}
+    paper_cycle(account)
+    sleeves = pt.load_state(account)["sleeves"]
+    assert {k: s["opening_cash"] for k, s in sleeves.items()} == opened
+    assert any(s["cash"] != opened[k] for k, s in sleeves.items())    # it did trade
+
+
+def test_a_late_run_ignores_the_session_still_in_progress(account, monkeypatch):
+    """A run made up at 13:00 Sydney sees a price for today that is not a close.
+    The sleeve must be marked and traded on the last finished session."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from trading_algo import calendars
+
+    now = datetime(2026, 12, 21, 13, 0, tzinfo=ZoneInfo("Australia/Sydney"))
+    prices, index_px = pt.latest_region_data(get_region("ASX"), True)
+    sessions = pd.bdate_range(end="2026-12-21", periods=len(prices))
+    prices, index_px = prices.set_axis(sessions), index_px.set_axis(sessions)
+    monkeypatch.setattr(calendars, "now_local", lambda region: now)
+    monkeypatch.setattr(pt, "latest_region_data", lambda r, synthetic: (prices, index_px))
+    monkeypatch.setattr(pt, "fx_snapshot", lambda *a, **kw: {"AUD": 1.0})
+    monkeypatch.setattr(pt, "_credit_dividends", lambda *a, **kw: None)
+    pt.init_account(account, capital=50_000, synthetic=True, allocations={"ASX": 1.0})
+    pt.run_daily(account, synthetic=False)
+    state = pt.load_state(account)
+    assert state["sleeves"]["ASX"]["last_status"]["date"] == "2026-12-18"
+    assert state["equity_history"][-1][0] == "2026-12-18"
+
+
+def test_a_feed_that_steps_back_a_day_adds_no_older_row(account, monkeypatch):
+    """Yahoo served 12-15, then a panel ending 12-14, then 12-15 again. The
+    history must only move forward, one row a day."""
+    prices, index_px = pt.latest_region_data(get_region("ASX"), True)
+    served = {"n": len(prices)}
+    monkeypatch.setattr(pt, "latest_region_data", lambda r, synthetic: (
+        prices.iloc[:served["n"]], index_px.iloc[:served["n"]]))
+    pt.init_account(account, capital=50_000, synthetic=True, allocations={"ASX": 1.0})
+    for n in (len(prices) - 1, len(prices) - 2, len(prices) - 1, len(prices)):
+        served["n"] = n
+        pt.run_daily(account, synthetic=True)
+    state = pt.load_state(account)
+    want = [d.strftime("%Y-%m-%d") for d in prices.index[-2:]]
+    assert [d for d, _ in state["equity_history"]] == want
+    assert [r["date"] for r in state["sleeve_history"]] == want
+
+
 def test_failed_pair_no_prior_holds_cash_and_persists_no_nan(account, monkeypatch, paper_cycle):
     """A failed pair with NO prior good rate must not (a) persist a NaN FX rate,
     nor (b) bypass the hold-cash path via `NaN < MIN_VIABLE` — the sleeve cannot

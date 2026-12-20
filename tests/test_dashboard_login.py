@@ -286,7 +286,7 @@ def test_runs_page_words_and_login_copy():
     runs = _static("runs.html")
     for word in ("On time", "Late", "Failed", "Interrupted", "Running", "Passed",
                  "Problem found", "Not checked", "Late by", "Due", "Started",
-                 "Result", "Audit", "Job"):
+                 "Result", "Audit", "Job", "Monthly reports", "All runs"):
         assert word in runs, word
     login_src = _static("login.html")
     for text in ("Momentum — sign in", "Password", "Sign in",

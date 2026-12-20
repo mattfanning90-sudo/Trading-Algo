@@ -36,6 +36,13 @@ BRIDGE_LINES = ("dividends", "cash_interest", "fill_convention", "commission",
                 "stamp_duty", "exposure_gap", "rebalance_timing", "fx_translation")
 
 
+def equity_series(equity_history: list) -> pd.Series:
+    """[[date, value], ...] -> value by date, in date order. A date saved twice
+    counts once, at the value saved last."""
+    return pd.Series({pd.Timestamp(d): float(v) for d, v in equity_history},
+                     dtype=float).sort_index()
+
+
 def equity_returns(equity_history: list) -> pd.Series:
     """[[date, value], ...] -> period-return Series indexed by date.
 
@@ -45,9 +52,7 @@ def equity_returns(equity_history: list) -> pd.Series:
     `total_return`, from inception."""
     if not equity_history:
         return pd.Series(dtype=float)
-    idx = pd.to_datetime([d for d, _ in equity_history])
-    vals = pd.Series([float(v) for _, v in equity_history], index=idx).sort_index()
-    return vals.pct_change().dropna()
+    return equity_series(equity_history).pct_change().dropna()
 
 
 def since_inception(paper_state: dict, value: float) -> float:
@@ -190,7 +195,7 @@ def _inception_window(paper_state: dict,
     shared, and "backtest_return" is None without `predicted`.
     """
     eh = paper_state.get("equity_history") or []
-    paper = pd.Series({pd.Timestamp(d): float(v) for d, v in eh}, dtype=float).sort_index()
+    paper = equity_series(eh)
     pred = None if predicted is None else predicted.dropna().sort_index()
     dates = paper.index if pred is None else paper.index.intersection(pred.index)
     capital = float(paper_state["initial_capital_base"])

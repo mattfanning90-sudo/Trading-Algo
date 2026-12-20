@@ -10,6 +10,7 @@
   main { padding: 16px; }
   header { display: flex; justify-content: space-between; margin-bottom: 12px; }
   a { color: #8ab4f8; }
+  h2 { font-size: 13px; margin: 20px 0 6px; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 4px 10px; border-bottom: 1px solid #222; vertical-align: top; }
   tr.run { cursor: pointer; }
@@ -23,10 +24,19 @@
 <main>
   <header><strong>Runs</strong><span><a href="/">Home</a> · <a href="/logout">Sign out</a></span></header>
   <p id="note" class="note">Loading…</p>
-  <table id="runs" hidden>
-    <thead><tr><th>Job</th><th>Due</th><th>Started</th><th>Late by</th><th>Result</th><th>Audit</th></tr></thead>
-    <tbody id="body"></tbody>
-  </table>
+  <div id="runs" hidden>
+    <h2>Monthly reports</h2>
+    <p id="noreports" class="note">None yet. One is made on the 1st of each month.</p>
+    <table id="reports" hidden>
+      <thead><tr><th>Job</th><th>Due</th><th>Started</th><th>Late by</th><th>Result</th><th>Audit</th></tr></thead>
+      <tbody id="reportbody"></tbody>
+    </table>
+    <h2>All runs</h2>
+    <table>
+      <thead><tr><th>Job</th><th>Due</th><th>Started</th><th>Late by</th><th>Result</th><th>Audit</th></tr></thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
 </main>
 <script>
   function when(iso) {
@@ -79,8 +89,8 @@
     return r.json();
   }).then(function (j) {
     if (!j) return;
-    var body = document.getElementById("body");
     j.runs.forEach(function (r) {
+      var report = r.job === "monthly_report";
       var tr = document.createElement("tr");
       tr.className = "run";
       var res = result(r), aud = audit(r);
@@ -91,7 +101,11 @@
       cell(tr, res, res);
       cell(tr, aud, aud === "Problem found" ? "Problem" : "");
       tr.addEventListener("click", function () { toggleLog(tr, r.id); });
-      body.appendChild(tr);
+      document.getElementById(report ? "reportbody" : "body").appendChild(tr);
+      if (report) {
+        document.getElementById("reports").hidden = false;
+        document.getElementById("noreports").hidden = true;
+      }
     });
     document.getElementById("note").hidden = j.runs.length > 0;
     if (!j.runs.length) document.getElementById("note").textContent = "No runs yet.";
