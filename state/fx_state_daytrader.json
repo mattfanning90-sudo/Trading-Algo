@@ -18,24 +18,28 @@
     "SOLUSD"
   ],
   "initial_capital": 10000.0,
-  "equity": 9734.202392361998,
+  "equity": 9705.303345438762,
   "positions": {
-    "ETHUSD": -0.00786,
-    "SOLUSD": 0.04669,
-    "GBPUSD": 0.01619,
-    "USDJPY": -0.01498,
-    "AUDUSD": 0.00585,
-    "USDCAD": -0.01084,
-    "BTCUSD": 0.03332
+    "SOLUSD": -0.03068,
+    "BTCUSD": -0.01458,
+    "USDCAD": 0.25,
+    "ETHUSD": -0.06198,
+    "USDJPY": 0.1983,
+    "AUDUSD": -0.25
   },
   "last_close": {
-    "EURUSD": 1.0704345703125,
-    "GBPUSD": 1.2796396017074585,
-    "BTCUSD": 49905.48046875,
-    "ETHUSD": 1588.0,
-    "SOLUSD": 61.33000183105469
+    "EURUSD": 1.0672358274459839,
+    "GBPUSD": 1.2773185968399048,
+    "USDJPY": 162.697998046875,
+    "AUDUSD": 0.6509992480278015,
+    "USDCAD": 1.4352500438690186,
+    "USDCHF": 0.8645099997520447,
+    "NZDUSD": 0.5379525423049927,
+    "BTCUSD": 48543.0703125,
+    "ETHUSD": 1555.06005859375,
+    "SOLUSD": 59.400001525878906
   },
-  "last_bar_date": "2026-12-25 23:00",
+  "last_bar_date": "2026-12-28 23:00",
   "peak_equity": 10168.477509797036,
   "risk_halted": false,
   "halt_cooldown": 0,
@@ -25935,6 +25939,2176 @@
         "donchian_lo": 1557.44995,
         "ann_vol": 0.50073
       }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.2559,
+      "target_weight": -0.25,
+      "price": 0.65134,
+      "aud_per_quote": 1.5353,
+      "equity_at_trade": 9716.3529,
+      "why": "SHORT AUDUSD at 0.65134, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.74. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.31. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 47, trending); price broke the 20-bar low; RSI 1; 24d momentum -0.2%; price -4.2\u03c3 from its Bollinger mean. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.309,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -1.0,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65134,
+        "ema_fast": 0.65235,
+        "ema_slow": 0.65247,
+        "adx": 47.11498,
+        "rsi": 1.48413,
+        "roc": -0.00189,
+        "bb_z": -4.24853,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.65257,
+        "ann_vol": 0.0361
+      }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "BTCUSD",
+      "side": "SELL",
+      "delta_weight": -0.0261,
+      "target_weight": 0.0072,
+      "price": 49095.16016,
+      "aud_per_quote": 1.5353,
+      "equity_at_trade": 9716.3529,
+      "why": "LONG BTCUSD at 49095, sized to 1% of equity (signed weight +0.01). Net ensemble tilt +0.02. Driven by: Breakout +1.00. Leaning against: momentum -0.26. Evidence: EMA10 is above EMA40 (ADX 21, trending); RSI 38; 24d momentum -0.2%; price -1.9\u03c3 from its Bollinger mean. Realised vol 35%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.045,
+        "breakout": 1.0,
+        "meanrev": 0.0,
+        "momentum": -0.261,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 49095.16016,
+        "ema_fast": 49567.47295,
+        "ema_slow": 49520.35945,
+        "adx": 21.17233,
+        "rsi": 37.74206,
+        "roc": -0.00201,
+        "bb_z": -1.85752,
+        "donchian_hi": 50301.78125,
+        "donchian_lo": 48908.96875,
+        "ann_vol": 0.34869
+      }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "ETHUSD",
+      "side": "BUY",
+      "delta_weight": 0.0969,
+      "target_weight": 0.0891,
+      "price": 1574.47998,
+      "aud_per_quote": 1.5353,
+      "equity_at_trade": 9716.3529,
+      "why": "LONG ETHUSD at 1574.5, sized to 9% of equity (signed weight +0.09). Net ensemble tilt +0.20. Driven by: Breakout +1.00, Mean-reversion +0.41. Leaning against: momentum -0.12. Evidence: EMA10 is above EMA40 (ADX 18, ranging); RSI 41; 24d momentum -0.1%; price -1.7\u03c3 from its Bollinger mean. Realised vol 41%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": 0.41,
+        "momentum": -0.115,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 1574.47998,
+        "ema_fast": 1586.94332,
+        "ema_slow": 1584.20753,
+        "adx": 18.32847,
+        "rsi": 41.10335,
+        "roc": -0.00082,
+        "bb_z": -1.66851,
+        "donchian_hi": 1614.28003,
+        "donchian_lo": 1566.94995,
+        "ann_vol": 0.40677
+      }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "SOLUSD",
+      "side": "SELL",
+      "delta_weight": -0.0504,
+      "target_weight": -0.0037,
+      "price": 59.56,
+      "aud_per_quote": 1.5353,
+      "equity_at_trade": 9716.3529,
+      "why": "SHORT SOLUSD at 59.56, sized to 0% of equity (signed weight -0.00). Net ensemble tilt -0.01. Driven by: Momentum -0.22. Leaning against: breakout +1.00, meanrev +0.45. Evidence: EMA10 is below EMA40 (ADX 20, ranging); RSI 37; 24d momentum -0.2%; price -2.0\u03c3 from its Bollinger mean. Realised vol 39%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": -0.0,
+        "breakout": 1.0,
+        "meanrev": 0.451,
+        "momentum": -0.22,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 59.56,
+        "ema_fast": 60.19318,
+        "ema_slow": 60.29145,
+        "adx": 19.7944,
+        "rsi": 37.10607,
+        "roc": -0.00201,
+        "bb_z": -1.95724,
+        "donchian_hi": 61.29,
+        "donchian_lo": 59.24,
+        "ann_vol": 0.3942
+      }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.2608,
+      "target_weight": 0.25,
+      "price": 1.4344,
+      "aud_per_quote": 1.070343,
+      "equity_at_trade": 9716.3529,
+      "why": "LONG USDCAD at 1.4344, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.66. Driven by: Breakout +1.00, Momentum +1.00, Carry +0.22. Evidence: EMA10 is above EMA40 (ADX 22, trending); price broke the 20-bar high; RSI 90; 24d momentum +0.0%; price +4.2\u03c3 from its Bollinger mean. Realised vol 0%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.047,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 1.0,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.4344,
+        "ema_fast": 1.43415,
+        "ema_slow": 1.43414,
+        "adx": 21.69941,
+        "rsi": 90.19155,
+        "roc": 0.00021,
+        "bb_z": 4.24853,
+        "donchian_hi": 1.4341,
+        "donchian_lo": 1.4341,
+        "ann_vol": 0.004
+      }
+    },
+    {
+      "date": "2026-12-28 00:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.0942,
+      "target_weight": 0.0792,
+      "price": 161.94901,
+      "aud_per_quote": 0.00948,
+      "equity_at_trade": 9716.3529,
+      "why": "LONG USDJPY at 161.95, sized to 8% of equity (signed weight +0.08). Net ensemble tilt +0.06. Driven by: Breakout +1.00, Momentum +1.00, Carry +0.50. Evidence: EMA10 is above EMA40 (ADX 28, trending); price broke the 20-bar high; RSI 98; 24d momentum +0.1%; price +4.2\u03c3 from its Bollinger mean. Realised vol 2%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.067,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 1.0,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 161.94901,
+        "ema_fast": 161.82709,
+        "ema_slow": 161.8094,
+        "adx": 28.48474,
+        "rsi": 97.85287,
+        "roc": 0.00092,
+        "bb_z": 4.24853,
+        "donchian_hi": 161.8,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.0176
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "ETHUSD",
+      "side": "SELL",
+      "delta_weight": -0.0329,
+      "target_weight": 0.0561,
+      "price": 1579.72998,
+      "aud_per_quote": 1.5342,
+      "equity_at_trade": 9712.3944,
+      "why": "LONG ETHUSD at 1579.7, sized to 6% of equity (signed weight +0.06). Net ensemble tilt +0.30. Driven by: Breakout +1.00, Mean-reversion +0.30, Momentum +0.15. Evidence: EMA10 is above EMA40 (ADX 18, ranging); RSI 45; 24d momentum +0.1%; price -1.1\u03c3 from its Bollinger mean. Realised vol 41%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": 0.303,
+        "momentum": 0.148,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 1579.72998,
+        "ema_fast": 1589.05912,
+        "ema_slow": 1584.48903,
+        "adx": 18.21665,
+        "rsi": 44.88898,
+        "roc": 0.00115,
+        "bb_z": -1.1099,
+        "donchian_hi": 1612.47998,
+        "donchian_lo": 1570.47998,
+        "ann_vol": 0.41027
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "EURUSD",
+      "side": "BUY",
+      "delta_weight": 0.0394,
+      "target_weight": 0.0394,
+      "price": 1.07055,
+      "aud_per_quote": 1.5342,
+      "equity_at_trade": 9712.3944,
+      "why": "LONG EURUSD at 1.0705, sized to 4% of equity (signed weight +0.04). Net ensemble tilt +0.07. Driven by: Breakout +1.00, Momentum +0.67, Trend +0.12. Evidence: EMA10 is above EMA40 (ADX 35, trending); RSI 52; 24d momentum +0.0%. Realised vol 2%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.12,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.67,
+        "carry": 0.05
+      },
+      "indicators": {
+        "price": 1.07055,
+        "ema_fast": 1.07056,
+        "ema_slow": 1.0705,
+        "adx": 35.03509,
+        "rsi": 51.85161,
+        "roc": 0.00011,
+        "bb_z": 0.48214,
+        "donchian_hi": 1.07135,
+        "donchian_lo": 1.06998,
+        "ann_vol": 0.01632
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "GBPUSD",
+      "side": "BUY",
+      "delta_weight": 0.0387,
+      "target_weight": 0.0549,
+      "price": 1.27905,
+      "aud_per_quote": 1.5342,
+      "equity_at_trade": 9712.3944,
+      "why": "LONG GBPUSD at 1.2791, sized to 5% of equity (signed weight +0.05). Net ensemble tilt +0.09. Driven by: Carry +0.10. Leaning against: breakout -1.00, momentum -1.00. Evidence: EMA10 is below EMA40 (ADX 40, trending); RSI 9; 24d momentum -0.0%; price -3.9\u03c3 from its Bollinger mean. Realised vol 1%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.048,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -1.0,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27905,
+        "ema_fast": 1.27949,
+        "ema_slow": 1.27951,
+        "adx": 39.63673,
+        "rsi": 8.73748,
+        "roc": -0.00046,
+        "bb_z": -3.86767,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27853,
+        "ann_vol": 0.00613
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.25,
+      "target_weight": -0.25,
+      "price": 0.53885,
+      "aud_per_quote": 1.5342,
+      "equity_at_trade": 9712.3944,
+      "why": "SHORT NZDUSD at 0.53885, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.47. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.51. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 47, trending); RSI 2; 24d momentum -0.2%; price -3.4\u03c3 from its Bollinger mean. Realised vol 3%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.514,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.999,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53885,
+        "ema_fast": 0.5396,
+        "ema_slow": 0.53977,
+        "adx": 46.84087,
+        "rsi": 1.74337,
+        "roc": -0.00194,
+        "bb_z": -3.39867,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53874,
+        "ann_vol": 0.02828
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "SOLUSD",
+      "side": "BUY",
+      "delta_weight": 0.0432,
+      "target_weight": 0.0395,
+      "price": 59.96,
+      "aud_per_quote": 1.5342,
+      "equity_at_trade": 9712.3944,
+      "why": "LONG SOLUSD at 59.96, sized to 4% of equity (signed weight +0.04). Net ensemble tilt +0.21. Driven by: Breakout +1.00, Mean-reversion +0.29, Momentum +0.06. Evidence: EMA10 is above EMA40 (ADX 17, ranging); RSI 44; 24d momentum +0.1%; price -1.1\u03c3 from its Bollinger mean. Realised vol 43%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": 0.292,
+        "momentum": 0.063,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 59.96,
+        "ema_fast": 60.34023,
+        "ema_slow": 60.32969,
+        "adx": 17.19791,
+        "rsi": 43.86361,
+        "roc": 0.00067,
+        "bb_z": -1.0626,
+        "donchian_hi": 61.29,
+        "donchian_lo": 59.43,
+        "ann_vol": 0.42688
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "USDCAD",
+      "side": "SELL",
+      "delta_weight": -0.5,
+      "target_weight": -0.25,
+      "price": 1.4341,
+      "aud_per_quote": 1.0698,
+      "equity_at_trade": 9712.3944,
+      "why": "SHORT USDCAD at 1.4341, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.53. Driven by: Breakout -1.00, Trend -0.12. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 27, trending); RSI 52; 24d momentum +0.0%. Realised vol 1%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.122,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": 0.0,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.4341,
+        "ema_fast": 1.43403,
+        "ema_slow": 1.43411,
+        "adx": 27.24002,
+        "rsi": 51.53287,
+        "roc": 0.0,
+        "bb_z": 0.22361,
+        "donchian_hi": 1.43474,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.00905
+      }
+    },
+    {
+      "date": "2026-12-28 01:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.0792,
+      "target_weight": 0.0,
+      "price": 161.967,
+      "aud_per_quote": 0.009472,
+      "equity_at_trade": 9712.3944,
+      "why": "No position in USDJPY: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.106,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 1.0,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 161.967,
+        "ema_fast": 161.84346,
+        "ema_slow": 161.81447,
+        "adx": 33.39204,
+        "rsi": 97.85599,
+        "roc": 0.00103,
+        "bb_z": 3.73637,
+        "donchian_hi": 161.993,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.01366
+      }
+    },
+    {
+      "date": "2026-12-28 02:00",
+      "pair": "ETHUSD",
+      "side": "SELL",
+      "delta_weight": -0.097,
+      "target_weight": -0.0409,
+      "price": 1563.78003,
+      "aud_per_quote": 1.5385,
+      "equity_at_trade": 9707.9448,
+      "why": "SHORT ETHUSD at 1563.8, sized to 4% of equity (signed weight -0.04). Net ensemble tilt -0.23. Driven by: Breakout -1.00, Momentum -0.71. Evidence: EMA10 is below EMA40 (ADX 20, trending); RSI 36; 24d momentum -0.8%; price -2.0\u03c3 from its Bollinger mean. Realised vol 43%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.019,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.714,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 1563.78003,
+        "ema_fast": 1582.13631,
+        "ema_slow": 1582.75313,
+        "adx": 20.00735,
+        "rsi": 36.15077,
+        "roc": -0.00761,
+        "bb_z": -2.04752,
+        "donchian_hi": 1612.47998,
+        "donchian_lo": 1560.79004,
+        "ann_vol": 0.4262
+      }
+    },
+    {
+      "date": "2026-12-28 02:00",
+      "pair": "EURUSD",
+      "side": "SELL",
+      "delta_weight": -0.0596,
+      "target_weight": -0.0202,
+      "price": 1.0694,
+      "aud_per_quote": 1.5385,
+      "equity_at_trade": 9707.9448,
+      "why": "SHORT EURUSD at 1.0694, sized to 2% of equity (signed weight -0.02). Net ensemble tilt -0.04. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.30. Evidence: EMA10 is below EMA40 (ADX 27, trending); RSI 27; 24d momentum -0.1%; price -2.6\u03c3 from its Bollinger mean. Realised vol 3%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.296,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.996,
+        "carry": 0.05
+      },
+      "indicators": {
+        "price": 1.0694,
+        "ema_fast": 1.07018,
+        "ema_slow": 1.07039,
+        "adx": 27.09249,
+        "rsi": 27.40027,
+        "roc": -0.00096,
+        "bb_z": -2.64997,
+        "donchian_hi": 1.07135,
+        "donchian_lo": 1.06906,
+        "ann_vol": 0.03352
+      }
+    },
+    {
+      "date": "2026-12-28 02:00",
+      "pair": "SOLUSD",
+      "side": "SELL",
+      "delta_weight": -0.0921,
+      "target_weight": -0.0525,
+      "price": 59.44,
+      "aud_per_quote": 1.5385,
+      "equity_at_trade": 9707.9448,
+      "why": "SHORT SOLUSD at 59.44, sized to 5% of equity (signed weight -0.05). Net ensemble tilt -0.30. Driven by: Breakout -1.00, Momentum -0.42. Leaning against: meanrev +0.44. Evidence: EMA10 is below EMA40 (ADX 17, ranging); RSI 37; 24d momentum -0.4%; price -1.9\u03c3 from its Bollinger mean. Realised vol 43%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": -0.0,
+        "breakout": -1.0,
+        "meanrev": 0.441,
+        "momentum": -0.418,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 59.44,
+        "ema_fast": 60.09176,
+        "ema_slow": 60.25984,
+        "adx": 17.44786,
+        "rsi": 36.76418,
+        "roc": -0.00419,
+        "bb_z": -1.8791,
+        "donchian_hi": 61.29,
+        "donchian_lo": 59.22,
+        "ann_vol": 0.43102
+      }
+    },
+    {
+      "date": "2026-12-28 02:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.5,
+      "target_weight": 0.25,
+      "price": 1.43518,
+      "aud_per_quote": 1.071991,
+      "equity_at_trade": 9707.9448,
+      "why": "LONG USDCAD at 1.4352, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +1.00, Carry +0.22. Leaning against: meanrev -0.87. Evidence: EMA10 is above EMA40 (ADX 19, ranging); RSI 75; 24d momentum +0.1%; price +2.7\u03c3 from its Bollinger mean. Realised vol 2%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": -0.875,
+        "momentum": 0.997,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43518,
+        "ema_fast": 1.43441,
+        "ema_slow": 1.43421,
+        "adx": 19.22579,
+        "rsi": 75.03241,
+        "roc": 0.00075,
+        "bb_z": 2.70504,
+        "donchian_hi": 1.4357,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.02279
+      }
+    },
+    {
+      "date": "2026-12-28 03:00",
+      "pair": "AUDUSD",
+      "side": "BUY",
+      "delta_weight": 0.024,
+      "target_weight": -0.226,
+      "price": 0.64943,
+      "aud_per_quote": 1.5398,
+      "equity_at_trade": 9712.4746,
+      "why": "SHORT AUDUSD at 0.64943, sized to 23% of equity (signed weight -0.23). Net ensemble tilt -0.87. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.74. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 57, trending); RSI 7; 24d momentum -0.5%; price -2.4\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.742,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.996,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.64943,
+        "ema_fast": 0.65113,
+        "ema_slow": 0.65209,
+        "adx": 57.47676,
+        "rsi": 7.19703,
+        "roc": -0.00481,
+        "bb_z": -2.40896,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.64922,
+        "ann_vol": 0.06163
+      }
+    },
+    {
+      "date": "2026-12-28 03:00",
+      "pair": "EURUSD",
+      "side": "BUY",
+      "delta_weight": 0.0202,
+      "target_weight": 0.0,
+      "price": 1.06895,
+      "aud_per_quote": 1.5398,
+      "equity_at_trade": 9712.4746,
+      "why": "No position in EURUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.477,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.994,
+        "carry": 0.05
+      },
+      "indicators": {
+        "price": 1.06895,
+        "ema_fast": 1.06985,
+        "ema_slow": 1.07029,
+        "adx": 27.706,
+        "rsi": 27.08114,
+        "roc": -0.00139,
+        "bb_z": -2.31932,
+        "donchian_hi": 1.07135,
+        "donchian_lo": 1.06872,
+        "ann_vol": 0.0358
+      }
+    },
+    {
+      "date": "2026-12-28 03:00",
+      "pair": "GBPUSD",
+      "side": "SELL",
+      "delta_weight": -0.0549,
+      "target_weight": 0.0,
+      "price": 1.27706,
+      "aud_per_quote": 1.5398,
+      "equity_at_trade": 9712.4746,
+      "why": "No position in GBPUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.7,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.995,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27706,
+        "ema_fast": 1.27844,
+        "ema_slow": 1.2792,
+        "adx": 47.98415,
+        "rsi": 8.93498,
+        "roc": -0.00202,
+        "bb_z": -2.32112,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27686,
+        "ann_vol": 0.03195
+      }
+    },
+    {
+      "date": "2026-12-28 03:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.0513,
+      "target_weight": -0.1987,
+      "price": 0.53723,
+      "aud_per_quote": 1.5398,
+      "equity_at_trade": 9712.4746,
+      "why": "SHORT NZDUSD at 0.53723, sized to 20% of equity (signed weight -0.20). Net ensemble tilt -0.76. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.83. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 54, trending); RSI 4; 24d momentum -0.5%; price -2.5\u03c3 from its Bollinger mean. Realised vol 5%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.827,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.997,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53723,
+        "ema_fast": 0.53871,
+        "ema_slow": 0.53949,
+        "adx": 54.16864,
+        "rsi": 3.99558,
+        "roc": -0.00494,
+        "bb_z": -2.51711,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53714,
+        "ann_vol": 0.05483
+      }
+    },
+    {
+      "date": "2026-12-28 03:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.068,
+      "target_weight": 0.068,
+      "price": 162.08299,
+      "aud_per_quote": 0.0095,
+      "equity_at_trade": 9712.4746,
+      "why": "LONG USDJPY at 162.08, sized to 7% of equity (signed weight +0.07). Net ensemble tilt +0.26. Driven by: Breakout +1.00, Momentum +0.99, Carry +0.50. Evidence: EMA10 is above EMA40 (ADX 43, trending); RSI 76; 24d momentum +0.2%; price +1.9\u03c3 from its Bollinger mean. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.283,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.988,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.08299,
+        "ema_fast": 161.95315,
+        "ema_slow": 161.85074,
+        "adx": 42.58861,
+        "rsi": 76.05545,
+        "roc": 0.00175,
+        "bb_z": 1.90195,
+        "donchian_hi": 162.289,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.03907
+      }
+    },
+    {
+      "date": "2026-12-28 04:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.024,
+      "target_weight": -0.25,
+      "price": 0.64939,
+      "aud_per_quote": 1.5399,
+      "equity_at_trade": 9712.7907,
+      "why": "SHORT AUDUSD at 0.64939, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.85. Driven by: Breakout -1.00, Momentum -0.99, Trend -0.79. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 60, trending); RSI 10; 24d momentum -0.5%; price -2.1\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.795,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.992,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.64939,
+        "ema_fast": 0.65084,
+        "ema_slow": 0.65196,
+        "adx": 60.45153,
+        "rsi": 10.22543,
+        "roc": -0.00487,
+        "bb_z": -2.0596,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.64922,
+        "ann_vol": 0.06226
+      }
+    },
+    {
+      "date": "2026-12-28 04:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.1987,
+      "target_weight": 0.0,
+      "price": 0.53694,
+      "aud_per_quote": 1.5399,
+      "equity_at_trade": 9712.7907,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.859,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.995,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53694,
+        "ema_fast": 0.53838,
+        "ema_slow": 0.53936,
+        "adx": 57.38585,
+        "rsi": 1.56544,
+        "roc": -0.00548,
+        "bb_z": -2.2557,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53703,
+        "ann_vol": 0.05458
+      }
+    },
+    {
+      "date": "2026-12-28 04:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.068,
+      "target_weight": 0.0,
+      "price": 162.22,
+      "aud_per_quote": 0.009493,
+      "equity_at_trade": 9712.7907,
+      "why": "No position in USDJPY: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.387,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.993,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.22,
+        "ema_fast": 162.02473,
+        "ema_slow": 161.87595,
+        "adx": 46.63303,
+        "rsi": 81.87521,
+        "roc": 0.0026,
+        "bb_z": 2.11,
+        "donchian_hi": 162.289,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.04156
+      }
+    },
+    {
+      "date": "2026-12-28 05:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.218,
+      "target_weight": -0.218,
+      "price": 0.53749,
+      "aud_per_quote": 1.5384,
+      "equity_at_trade": 9710.4456,
+      "why": "SHORT NZDUSD at 0.53749, sized to 22% of equity (signed weight -0.22). Net ensemble tilt -0.77. Driven by: Breakout -1.00, Momentum -0.98, Trend -0.84. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 60, trending); RSI 15; 24d momentum -0.4%; price -1.6\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.837,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.983,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53749,
+        "ema_fast": 0.53831,
+        "ema_slow": 0.5393,
+        "adx": 60.37317,
+        "rsi": 15.33464,
+        "roc": -0.00446,
+        "bb_z": -1.64061,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53688,
+        "ann_vol": 0.0571
+      }
+    },
+    {
+      "date": "2026-12-28 06:00",
+      "pair": "GBPUSD",
+      "side": "SELL",
+      "delta_weight": -0.1796,
+      "target_weight": -0.1796,
+      "price": 1.27686,
+      "aud_per_quote": 1.5392,
+      "equity_at_trade": 9712.2246,
+      "why": "SHORT GBPUSD at 1.2769, sized to 18% of equity (signed weight -0.18). Net ensemble tilt -0.66. Driven by: Breakout -1.00, Momentum -0.98, Trend -0.71. Leaning against: carry +0.10. Evidence: EMA10 is below EMA40 (ADX 58, trending); RSI 27; 24d momentum -0.2%; price -1.5\u03c3 from its Bollinger mean. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.713,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.977,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27686,
+        "ema_fast": 1.27764,
+        "ema_slow": 1.27884,
+        "adx": 57.96897,
+        "rsi": 26.72829,
+        "roc": -0.00217,
+        "bb_z": -1.45287,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27585,
+        "ann_vol": 0.03639
+      }
+    },
+    {
+      "date": "2026-12-28 06:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.218,
+      "target_weight": 0.0,
+      "price": 0.53743,
+      "aud_per_quote": 1.5392,
+      "equity_at_trade": 9712.2246,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.841,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.978,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53743,
+        "ema_fast": 0.5381,
+        "ema_slow": 0.5392,
+        "adx": 63.1458,
+        "rsi": 20.79229,
+        "roc": -0.00457,
+        "bb_z": -1.45106,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53688,
+        "ann_vol": 0.0589
+      }
+    },
+    {
+      "date": "2026-12-28 07:00",
+      "pair": "GBPUSD",
+      "side": "BUY",
+      "delta_weight": 0.0401,
+      "target_weight": -0.1395,
+      "price": 1.27753,
+      "aud_per_quote": 1.5395,
+      "equity_at_trade": 9714.9413,
+      "why": "SHORT GBPUSD at 1.2775, sized to 14% of equity (signed weight -0.14). Net ensemble tilt -0.55. Driven by: Breakout -1.00, Momentum -0.94, Trend -0.60. Leaning against: carry +0.10. Evidence: EMA10 is below EMA40 (ADX 53, trending); RSI 37; 24d momentum -0.2%. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.596,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.936,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27753,
+        "ema_fast": 1.27769,
+        "ema_slow": 1.2788,
+        "adx": 52.74641,
+        "rsi": 37.34367,
+        "roc": -0.00165,
+        "bb_z": -0.89909,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27585,
+        "ann_vol": 0.03894
+      }
+    },
+    {
+      "date": "2026-12-28 07:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.1831,
+      "target_weight": -0.1831,
+      "price": 0.53769,
+      "aud_per_quote": 1.5395,
+      "equity_at_trade": 9714.9413,
+      "why": "SHORT NZDUSD at 0.53769, sized to 18% of equity (signed weight -0.18). Net ensemble tilt -0.72. Driven by: Breakout -1.00, Momentum -0.96, Trend -0.78. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 59, trending); RSI 28; 24d momentum -0.4%; price -1.1\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.783,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.963,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53769,
+        "ema_fast": 0.53808,
+        "ema_slow": 0.53914,
+        "adx": 58.91626,
+        "rsi": 28.23454,
+        "roc": -0.00409,
+        "bb_z": -1.13997,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53688,
+        "ann_vol": 0.06219
+      }
+    },
+    {
+      "date": "2026-12-28 07:00",
+      "pair": "USDCAD",
+      "side": "SELL",
+      "delta_weight": -0.1191,
+      "target_weight": 0.1309,
+      "price": 1.43441,
+      "aud_per_quote": 1.073264,
+      "equity_at_trade": 9714.9413,
+      "why": "LONG USDCAD at 1.4344, sized to 13% of equity (signed weight +0.13). Net ensemble tilt +0.51. Driven by: Breakout +1.00, Momentum +0.49, Carry +0.22. Evidence: EMA10 is above EMA40 (ADX 20, trending); RSI 49; 24d momentum +0.0%. Realised vol 3%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.165,
+        "breakout": 1.0,
+        "meanrev": 0.0,
+        "momentum": 0.495,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43441,
+        "ema_fast": 1.43477,
+        "ema_slow": 1.4344,
+        "adx": 20.26076,
+        "rsi": 49.01696,
+        "roc": 0.00022,
+        "bb_z": -0.04989,
+        "donchian_hi": 1.43613,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.03125
+      }
+    },
+    {
+      "date": "2026-12-28 07:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.1405,
+      "target_weight": 0.1405,
+      "price": 162.52699,
+      "aud_per_quote": 0.009472,
+      "equity_at_trade": 9714.9413,
+      "why": "LONG USDJPY at 162.53, sized to 14% of equity (signed weight +0.14). Net ensemble tilt +0.55. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.60. Evidence: EMA10 is above EMA40 (ADX 57, trending); RSI 85; 24d momentum +0.4%; price +1.9\u03c3 from its Bollinger mean. Realised vol 5%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.6,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.992,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.52699,
+        "ema_fast": 162.24827,
+        "ema_slow": 161.96506,
+        "adx": 57.17775,
+        "rsi": 85.16547,
+        "roc": 0.00449,
+        "bb_z": 1.94824,
+        "donchian_hi": 162.597,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.05164
+      }
+    },
+    {
+      "date": "2026-12-28 08:00",
+      "pair": "AUDUSD",
+      "side": "BUY",
+      "delta_weight": 0.0572,
+      "target_weight": -0.1928,
+      "price": 0.64859,
+      "aud_per_quote": 1.5418,
+      "equity_at_trade": 9732.6266,
+      "why": "SHORT AUDUSD at 0.64859, sized to 19% of equity (signed weight -0.19). Net ensemble tilt -0.93. Driven by: Breakout -1.00, Momentum -0.99, Trend -0.76. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 64, trending); RSI 21; 24d momentum -0.6%; price -1.7\u03c3 from its Bollinger mean. Realised vol 7%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.757,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.988,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.64859,
+        "ema_fast": 0.64987,
+        "ema_slow": 0.65146,
+        "adx": 64.27421,
+        "rsi": 20.98861,
+        "roc": -0.0061,
+        "bb_z": -1.65884,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.07373
+      }
+    },
+    {
+      "date": "2026-12-28 08:00",
+      "pair": "BTCUSD",
+      "side": "SELL",
+      "delta_weight": -0.0218,
+      "target_weight": -0.0146,
+      "price": 47947.01953,
+      "aud_per_quote": 1.5418,
+      "equity_at_trade": 9732.6266,
+      "why": "SHORT BTCUSD at 47947, sized to 1% of equity (signed weight -0.01). Net ensemble tilt -0.21. Driven by: Breakout -1.00, Momentum -0.98, Trend -0.52. Evidence: EMA10 is below EMA40 (ADX 34, trending); RSI 25; 24d momentum -3.6%; price -1.6\u03c3 from its Bollinger mean. Realised vol 38%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.524,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.98,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 47947.01953,
+        "ema_fast": 48505.94815,
+        "ema_slow": 49127.23127,
+        "adx": 34.47212,
+        "rsi": 24.69462,
+        "roc": -0.03591,
+        "bb_z": -1.60561,
+        "donchian_hi": 50296.14844,
+        "donchian_lo": 47684.23828,
+        "ann_vol": 0.38482
+      }
+    },
+    {
+      "date": "2026-12-28 08:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.1832,
+      "target_weight": 0.0,
+      "price": 0.53709,
+      "aud_per_quote": 1.5418,
+      "equity_at_trade": 9732.6266,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.736,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.982,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53709,
+        "ema_fast": 0.53785,
+        "ema_slow": 0.53902,
+        "adx": 59.81201,
+        "rsi": 23.31642,
+        "roc": -0.00521,
+        "bb_z": -1.4325,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.06319
+      }
+    },
+    {
+      "date": "2026-12-28 08:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.0589,
+      "target_weight": 0.1898,
+      "price": 1.43594,
+      "aud_per_quote": 1.073722,
+      "equity_at_trade": 9732.6266,
+      "why": "LONG USDCAD at 1.4359, sized to 19% of equity (signed weight +0.19). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.99, Carry +0.22. Leaning against: meanrev -0.45. Evidence: EMA10 is above EMA40 (ADX 18, ranging); RSI 64; 24d momentum +0.1%; price +1.9\u03c3 from its Bollinger mean. Realised vol 3%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": -0.446,
+        "momentum": 0.992,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43594,
+        "ema_fast": 1.43511,
+        "ema_slow": 1.43452,
+        "adx": 18.43669,
+        "rsi": 63.95718,
+        "roc": 0.00128,
+        "bb_z": 1.91578,
+        "donchian_hi": 1.43613,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.03353
+      }
+    },
+    {
+      "date": "2026-12-28 08:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.1405,
+      "target_weight": 0.0,
+      "price": 162.776,
+      "aud_per_quote": 0.009472,
+      "equity_at_trade": 9732.6266,
+      "why": "No position in USDJPY: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.642,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.996,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.776,
+        "ema_fast": 162.36534,
+        "ema_slow": 162.01121,
+        "adx": 60.21895,
+        "rsi": 90.98035,
+        "roc": 0.00603,
+        "bb_z": 2.17716,
+        "donchian_hi": 162.776,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.05254
+      }
+    },
+    {
+      "date": "2026-12-28 09:00",
+      "pair": "GBPUSD",
+      "side": "BUY",
+      "delta_weight": 0.1395,
+      "target_weight": 0.0,
+      "price": 1.27593,
+      "aud_per_quote": 1.5403,
+      "equity_at_trade": 9727.5413,
+      "why": "No position in GBPUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.66,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.985,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27593,
+        "ema_fast": 1.27695,
+        "ema_slow": 1.27847,
+        "adx": 53.19448,
+        "rsi": 26.13657,
+        "roc": -0.0029,
+        "bb_z": -1.48228,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27558,
+        "ann_vol": 0.04171
+      }
+    },
+    {
+      "date": "2026-12-28 09:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.1427,
+      "target_weight": -0.1427,
+      "price": 0.53709,
+      "aud_per_quote": 1.5403,
+      "equity_at_trade": 9727.5413,
+      "why": "SHORT NZDUSD at 0.53709, sized to 14% of equity (signed weight -0.14). Net ensemble tilt -0.69. Driven by: Breakout -1.00, Momentum -0.98, Trend -0.75. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 60, trending); RSI 26; 24d momentum -0.5%; price -1.3\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.748,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.978,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53709,
+        "ema_fast": 0.53769,
+        "ema_slow": 0.53892,
+        "adx": 59.89887,
+        "rsi": 25.65702,
+        "roc": -0.00521,
+        "bb_z": -1.26689,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.06448
+      }
+    },
+    {
+      "date": "2026-12-28 10:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.1427,
+      "target_weight": 0.0,
+      "price": 0.53761,
+      "aud_per_quote": 1.5395,
+      "equity_at_trade": 9722.78,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.704,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.951,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53761,
+        "ema_fast": 0.53772,
+        "ema_slow": 0.53887,
+        "adx": 57.40898,
+        "rsi": 35.75894,
+        "roc": -0.00425,
+        "bb_z": -0.80602,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.06807
+      }
+    },
+    {
+      "date": "2026-12-28 10:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.0266,
+      "target_weight": 0.2164,
+      "price": 1.43617,
+      "aud_per_quote": 1.071948,
+      "equity_at_trade": 9722.78,
+      "why": "LONG USDCAD at 1.4362, sized to 22% of equity (signed weight +0.22). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.98, Carry +0.22. Leaning against: meanrev -0.39. Evidence: EMA10 is above EMA40 (ADX 18, ranging); RSI 64; 24d momentum +0.1%; price +1.5\u03c3 from its Bollinger mean. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": -0.387,
+        "momentum": 0.985,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43617,
+        "ema_fast": 1.43553,
+        "ema_slow": 1.4347,
+        "adx": 18.10176,
+        "rsi": 63.99296,
+        "roc": 0.00144,
+        "bb_z": 1.53206,
+        "donchian_hi": 1.43681,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.03564
+      }
+    },
+    {
+      "date": "2026-12-28 11:00",
+      "pair": "AUDUSD",
+      "side": "BUY",
+      "delta_weight": 0.0261,
+      "target_weight": -0.1667,
+      "price": 0.64998,
+      "aud_per_quote": 1.5385,
+      "equity_at_trade": 9722.3746,
+      "why": "SHORT AUDUSD at 0.64998, sized to 17% of equity (signed weight -0.17). Net ensemble tilt -0.88. Driven by: Breakout -1.00, Momentum -0.93, Trend -0.66. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 65, trending); RSI 40; 24d momentum -0.4%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.663,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.932,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.64998,
+        "ema_fast": 0.64989,
+        "ema_slow": 0.65125,
+        "adx": 64.90758,
+        "rsi": 39.82456,
+        "roc": -0.00396,
+        "bb_z": -0.57633,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.07833
+      }
+    },
+    {
+      "date": "2026-12-28 11:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.1162,
+      "target_weight": -0.1162,
+      "price": 0.53789,
+      "aud_per_quote": 1.5385,
+      "equity_at_trade": 9722.3746,
+      "why": "SHORT NZDUSD at 0.53789, sized to 12% of equity (signed weight -0.12). Net ensemble tilt -0.61. Driven by: Breakout -1.00, Momentum -0.93, Trend -0.66. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 55, trending); RSI 41; 24d momentum -0.4%. Realised vol 7%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.664,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.925,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53789,
+        "ema_fast": 0.53778,
+        "ema_slow": 0.53883,
+        "adx": 54.53462,
+        "rsi": 40.65074,
+        "roc": -0.00371,
+        "bb_z": -0.51672,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.06945
+      }
+    },
+    {
+      "date": "2026-12-28 11:00",
+      "pair": "USDCAD",
+      "side": "SELL",
+      "delta_weight": -0.0413,
+      "target_weight": 0.1751,
+      "price": 1.43586,
+      "aud_per_quote": 1.071483,
+      "equity_at_trade": 9722.3746,
+      "why": "LONG USDCAD at 1.4359, sized to 18% of equity (signed weight +0.18). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.97, Carry +0.22. Leaning against: meanrev -0.29. Evidence: EMA10 is above EMA40 (ADX 17, ranging); RSI 60; 24d momentum +0.1%; price +1.1\u03c3 from its Bollinger mean. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": -0.295,
+        "momentum": 0.966,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43586,
+        "ema_fast": 1.43558,
+        "ema_slow": 1.43476,
+        "adx": 16.81522,
+        "rsi": 59.96857,
+        "roc": 0.00123,
+        "bb_z": 1.07474,
+        "donchian_hi": 1.43681,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.03597
+      }
+    },
+    {
+      "date": "2026-12-28 11:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.1255,
+      "target_weight": 0.1255,
+      "price": 162.73,
+      "aud_per_quote": 0.009454,
+      "equity_at_trade": 9722.3746,
+      "why": "LONG USDJPY at 162.73, sized to 13% of equity (signed weight +0.13). Net ensemble tilt +0.66. Driven by: Breakout +1.00, Momentum +0.98, Trend +0.72. Evidence: EMA10 is above EMA40 (ADX 63, trending); RSI 77; 24d momentum +0.6%; price +1.3\u03c3 from its Bollinger mean. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.717,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.98,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.73,
+        "ema_fast": 162.55242,
+        "ema_slow": 162.12,
+        "adx": 63.12787,
+        "rsi": 76.8561,
+        "roc": 0.00575,
+        "bb_z": 1.29783,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.06007
+      }
+    },
+    {
+      "date": "2026-12-28 12:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.1255,
+      "target_weight": 0.0,
+      "price": 162.73801,
+      "aud_per_quote": 0.00946,
+      "equity_at_trade": 9727.257,
+      "why": "No position in USDJPY: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.726,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.979,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.73801,
+        "ema_fast": 162.57932,
+        "ema_slow": 162.14802,
+        "adx": 63.16659,
+        "rsi": 76.10573,
+        "roc": 0.0058,
+        "bb_z": 1.19942,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.06031
+      }
+    },
+    {
+      "date": "2026-12-28 13:00",
+      "pair": "GBPUSD",
+      "side": "SELL",
+      "delta_weight": -0.0681,
+      "target_weight": -0.0681,
+      "price": 1.27818,
+      "aud_per_quote": 1.5376,
+      "equity_at_trade": 9717.5937,
+      "why": "SHORT GBPUSD at 1.2782, sized to 7% of equity (signed weight -0.07). Net ensemble tilt -0.33. Driven by: Breakout -1.00, Momentum -0.77, Trend -0.36. Leaning against: carry +0.10. Evidence: EMA10 is below EMA40 (ADX 47, trending); RSI 52; 24d momentum -0.1%. Realised vol 5%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.359,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.767,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27818,
+        "ema_fast": 1.2774,
+        "ema_slow": 1.27833,
+        "adx": 47.0542,
+        "rsi": 51.59288,
+        "roc": -0.00114,
+        "bb_z": 0.21463,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27525,
+        "ann_vol": 0.04655
+      }
+    },
+    {
+      "date": "2026-12-28 13:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.1254,
+      "target_weight": 0.1254,
+      "price": 162.536,
+      "aud_per_quote": 0.00946,
+      "equity_at_trade": 9717.5937,
+      "why": "LONG USDJPY at 162.54, sized to 13% of equity (signed weight +0.13). Net ensemble tilt +0.61. Driven by: Breakout +1.00, Momentum +0.95, Trend +0.66. Evidence: EMA10 is above EMA40 (ADX 61, trending); RSI 64; 24d momentum +0.5%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.661,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.948,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.536,
+        "ema_fast": 162.553,
+        "ema_slow": 162.16119,
+        "adx": 60.62345,
+        "rsi": 64.06078,
+        "roc": 0.00455,
+        "bb_z": 0.66385,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.0629
+      }
+    },
+    {
+      "date": "2026-12-28 14:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.0431,
+      "target_weight": -0.2098,
+      "price": 0.65011,
+      "aud_per_quote": 1.5382,
+      "equity_at_trade": 9715.6037,
+      "why": "SHORT AUDUSD at 0.65011, sized to 21% of equity (signed weight -0.21). Net ensemble tilt -0.91. Driven by: Breakout -1.00, Momentum -0.93, Trend -0.54. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 61, trending); RSI 42; 24d momentum -0.4%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.544,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.931,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65011,
+        "ema_fast": 0.64999,
+        "ema_slow": 0.65109,
+        "adx": 60.57519,
+        "rsi": 41.75111,
+        "roc": -0.00377,
+        "bb_z": -0.28623,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.0789
+      }
+    },
+    {
+      "date": "2026-12-28 14:00",
+      "pair": "GBPUSD",
+      "side": "BUY",
+      "delta_weight": 0.0681,
+      "target_weight": 0.0,
+      "price": 1.27745,
+      "aud_per_quote": 1.5382,
+      "equity_at_trade": 9715.6037,
+      "why": "No position in GBPUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.333,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.912,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27745,
+        "ema_fast": 1.27725,
+        "ema_slow": 1.27824,
+        "adx": 42.98326,
+        "rsi": 45.87299,
+        "roc": -0.00171,
+        "bb_z": -0.20182,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27525,
+        "ann_vol": 0.04787
+      }
+    },
+    {
+      "date": "2026-12-28 14:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.1162,
+      "target_weight": 0.0,
+      "price": 0.53769,
+      "aud_per_quote": 1.5382,
+      "equity_at_trade": 9715.6037,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.564,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.951,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53769,
+        "ema_fast": 0.53773,
+        "ema_slow": 0.53867,
+        "adx": 48.15692,
+        "rsi": 39.0293,
+        "roc": -0.00409,
+        "bb_z": -0.45406,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.06978
+      }
+    },
+    {
+      "date": "2026-12-28 14:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.0377,
+      "target_weight": 0.2128,
+      "price": 1.43546,
+      "aud_per_quote": 1.071573,
+      "equity_at_trade": 9715.6037,
+      "why": "LONG USDCAD at 1.4355, sized to 21% of equity (signed weight +0.21). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.91, Carry +0.22. Leaning against: meanrev -0.11. Evidence: EMA10 is above EMA40 (ADX 16, ranging); RSI 54; 24d momentum +0.1%. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": -0.114,
+        "momentum": 0.914,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43546,
+        "ema_fast": 1.43559,
+        "ema_slow": 1.43488,
+        "adx": 15.89764,
+        "rsi": 54.38822,
+        "roc": 0.00095,
+        "bb_z": 0.38556,
+        "donchian_hi": 1.43749,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.037
+      }
+    },
+    {
+      "date": "2026-12-28 14:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.1253,
+      "target_weight": 0.0,
+      "price": 162.664,
+      "aud_per_quote": 0.009456,
+      "equity_at_trade": 9715.6037,
+      "why": "No position in USDJPY: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.678,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.97,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.664,
+        "ema_fast": 162.59252,
+        "ema_slow": 162.19175,
+        "adx": 58.8777,
+        "rsi": 70.93143,
+        "roc": 0.00534,
+        "bb_z": 0.86328,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.06152
+      }
+    },
+    {
+      "date": "2026-12-28 15:00",
+      "pair": "AUDUSD",
+      "side": "BUY",
+      "delta_weight": 0.037,
+      "target_weight": -0.1728,
+      "price": 0.65079,
+      "aud_per_quote": 1.5366,
+      "equity_at_trade": 9714.3642,
+      "why": "SHORT AUDUSD at 0.65079, sized to 17% of equity (signed weight -0.17). Net ensemble tilt -0.81. Driven by: Breakout -1.00, Momentum -0.85, Trend -0.46. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 58, trending); RSI 51; 24d momentum -0.3%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.461,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.848,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65079,
+        "ema_fast": 0.65015,
+        "ema_slow": 0.65108,
+        "adx": 58.19923,
+        "rsi": 50.79389,
+        "roc": -0.00273,
+        "bb_z": 0.28375,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.0813
+      }
+    },
+    {
+      "date": "2026-12-28 15:00",
+      "pair": "GBPUSD",
+      "side": "SELL",
+      "delta_weight": -0.0582,
+      "target_weight": -0.0582,
+      "price": 1.27766,
+      "aud_per_quote": 1.5366,
+      "equity_at_trade": 9714.3642,
+      "why": "SHORT GBPUSD at 1.2777, sized to 6% of equity (signed weight -0.06). Net ensemble tilt -0.27. Driven by: Breakout -1.00, Momentum -0.89, Trend -0.30. Leaning against: carry +0.10. Evidence: EMA10 is below EMA40 (ADX 41, trending); RSI 48; 24d momentum -0.2%. Realised vol 5%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.297,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.891,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27766,
+        "ema_fast": 1.2773,
+        "ema_slow": 1.2782,
+        "adx": 40.54415,
+        "rsi": 47.98047,
+        "roc": -0.00155,
+        "bb_z": 0.03837,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27525,
+        "ann_vol": 0.04812
+      }
+    },
+    {
+      "date": "2026-12-28 16:00",
+      "pair": "GBPUSD",
+      "side": "BUY",
+      "delta_weight": 0.0582,
+      "target_weight": 0.0,
+      "price": 1.27743,
+      "aud_per_quote": 1.5369,
+      "equity_at_trade": 9718.5816,
+      "why": "No position in GBPUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.276,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.928,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27743,
+        "ema_fast": 1.27734,
+        "ema_slow": 1.27817,
+        "adx": 38.27927,
+        "rsi": 46.09013,
+        "roc": -0.00172,
+        "bb_z": -0.06325,
+        "donchian_hi": 1.27964,
+        "donchian_lo": 1.27525,
+        "ann_vol": 0.04849
+      }
+    },
+    {
+      "date": "2026-12-28 16:00",
+      "pair": "NZDUSD",
+      "side": "SELL",
+      "delta_weight": -0.1084,
+      "target_weight": -0.1084,
+      "price": 0.53769,
+      "aud_per_quote": 1.5369,
+      "equity_at_trade": 9718.5816,
+      "why": "SHORT NZDUSD at 0.53769, sized to 11% of equity (signed weight -0.11). Net ensemble tilt -0.47. Driven by: Breakout -1.00, Momentum -0.96, Trend -0.51. Leaning against: carry +0.22. Evidence: EMA10 is below EMA40 (ADX 44, trending); RSI 40; 24d momentum -0.4%. Realised vol 7%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.508,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.962,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53769,
+        "ema_fast": 0.53776,
+        "ema_slow": 0.53859,
+        "adx": 44.0185,
+        "rsi": 39.74832,
+        "roc": -0.00409,
+        "bb_z": -0.31261,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.0703
+      }
+    },
+    {
+      "date": "2026-12-28 16:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.1339,
+      "target_weight": 0.1339,
+      "price": 162.57201,
+      "aud_per_quote": 0.009454,
+      "equity_at_trade": 9718.5816,
+      "why": "LONG USDJPY at 162.57, sized to 13% of equity (signed weight +0.13). Net ensemble tilt +0.58. Driven by: Breakout +1.00, Momentum +0.96, Trend +0.63. Evidence: EMA10 is above EMA40 (ADX 55, trending); RSI 64; 24d momentum +0.5%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.627,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.96,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.57201,
+        "ema_fast": 162.57581,
+        "ema_slow": 162.22453,
+        "adx": 55.392,
+        "rsi": 63.56011,
+        "roc": 0.00477,
+        "bb_z": 0.49757,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.717,
+        "ann_vol": 0.06315
+      }
+    },
+    {
+      "date": "2026-12-28 17:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.0339,
+      "target_weight": -0.2067,
+      "price": 0.65041,
+      "aud_per_quote": 1.5375,
+      "equity_at_trade": 9716.8377,
+      "why": "SHORT AUDUSD at 0.65041, sized to 21% of equity (signed weight -0.21). Net ensemble tilt -0.83. Driven by: Breakout -1.00, Momentum -0.93, Trend -0.39. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 51, trending); RSI 46; 24d momentum -0.3%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.391,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.927,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65041,
+        "ema_fast": 0.65028,
+        "ema_slow": 0.65103,
+        "adx": 51.20731,
+        "rsi": 46.20257,
+        "roc": -0.00332,
+        "bb_z": 0.17476,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.08211
+      }
+    },
+    {
+      "date": "2026-12-28 18:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.0241,
+      "target_weight": -0.2308,
+      "price": 0.6502,
+      "aud_per_quote": 1.538,
+      "equity_at_trade": 9719.625,
+      "why": "SHORT AUDUSD at 0.6502, sized to 23% of equity (signed weight -0.23). Net ensemble tilt -0.92. Driven by: Breakout -1.00, Momentum -0.96, Trend -0.39. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 49, trending); RSI 44; 24d momentum -0.4%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.389,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.956,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.6502,
+        "ema_fast": 0.65026,
+        "ema_slow": 0.65099,
+        "adx": 49.12381,
+        "rsi": 43.8422,
+        "roc": -0.00364,
+        "bb_z": 0.10527,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.08216
+      }
+    },
+    {
+      "date": "2026-12-28 18:00",
+      "pair": "NZDUSD",
+      "side": "BUY",
+      "delta_weight": 0.1084,
+      "target_weight": 0.0,
+      "price": 0.5372,
+      "aud_per_quote": 1.538,
+      "equity_at_trade": 9719.625,
+      "why": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.554,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -0.988,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.5372,
+        "ema_fast": 0.53755,
+        "ema_slow": 0.53845,
+        "adx": 42.10459,
+        "rsi": 34.12962,
+        "roc": -0.005,
+        "bb_z": -0.7199,
+        "donchian_hi": 0.5399,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.07137
+      }
+    },
+    {
+      "date": "2026-12-28 19:00",
+      "pair": "AUDUSD",
+      "side": "BUY",
+      "delta_weight": 0.0221,
+      "target_weight": -0.2086,
+      "price": 0.65091,
+      "aud_per_quote": 1.5363,
+      "equity_at_trade": 9715.1909,
+      "why": "SHORT AUDUSD at 0.65091, sized to 21% of equity (signed weight -0.21). Net ensemble tilt -0.89. Driven by: Breakout -1.00, Momentum -0.89, Trend -0.30. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 46, trending); RSI 52; 24d momentum -0.3%; price +1.1\u03c3 from its Bollinger mean. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.298,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.886,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65091,
+        "ema_fast": 0.65048,
+        "ema_slow": 0.65102,
+        "adx": 45.81666,
+        "rsi": 52.46849,
+        "roc": -0.00254,
+        "bb_z": 1.14138,
+        "donchian_hi": 0.65257,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.08407
+      }
+    },
+    {
+      "date": "2026-12-28 20:00",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.0413,
+      "target_weight": -0.25,
+      "price": 0.65125,
+      "aud_per_quote": 1.5355,
+      "equity_at_trade": 9705.3434,
+      "why": "SHORT AUDUSD at 0.65125, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.86. Driven by: Breakout -1.00, Momentum -0.83, Trend -0.21. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 42, trending); RSI 56; 24d momentum -0.2%; price +1.7\u03c3 from its Bollinger mean. Realised vol 9%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.211,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.828,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.65125,
+        "ema_fast": 0.65067,
+        "ema_slow": 0.65104,
+        "adx": 42.34263,
+        "rsi": 56.06295,
+        "roc": -0.00202,
+        "bb_z": 1.72633,
+        "donchian_hi": 0.65198,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.08505
+      }
+    },
+    {
+      "date": "2026-12-28 20:00",
+      "pair": "USDCAD",
+      "side": "BUY",
+      "delta_weight": 0.0372,
+      "target_weight": 0.25,
+      "price": 1.4355,
+      "aud_per_quote": 1.069662,
+      "equity_at_trade": 9705.3434,
+      "why": "LONG USDCAD at 1.4355, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.92, Carry +0.22. Evidence: EMA10 is above EMA40 (ADX 15, ranging); RSI 50; 24d momentum +0.1%. Realised vol 4%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": 0.132,
+        "momentum": 0.922,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.4355,
+        "ema_fast": 1.4359,
+        "ema_slow": 1.4352,
+        "adx": 14.80713,
+        "rsi": 50.41435,
+        "roc": 0.00098,
+        "bb_z": -0.44869,
+        "donchian_hi": 1.43749,
+        "donchian_lo": 1.4331,
+        "ann_vol": 0.04226
+      }
+    },
+    {
+      "date": "2026-12-28 20:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.0386,
+      "target_weight": 0.1725,
+      "price": 162.672,
+      "aud_per_quote": 0.009439,
+      "equity_at_trade": 9705.3434,
+      "why": "LONG USDJPY at 162.67, sized to 17% of equity (signed weight +0.17). Net ensemble tilt +0.58. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.63. Evidence: EMA10 is above EMA40 (ADX 50, trending); RSI 66; 24d momentum +0.5%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.626,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.988,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.672,
+        "ema_fast": 162.61982,
+        "ema_slow": 162.3031,
+        "adx": 49.74256,
+        "rsi": 65.94315,
+        "roc": 0.00539,
+        "bb_z": 0.52195,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.851,
+        "ann_vol": 0.06349
+      }
+    },
+    {
+      "date": "2026-12-28 21:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.0411,
+      "target_weight": 0.2135,
+      "price": 162.716,
+      "aud_per_quote": 0.009436,
+      "equity_at_trade": 9706.7136,
+      "why": "LONG USDJPY at 162.72, sized to 21% of equity (signed weight +0.21). Net ensemble tilt +0.59. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.64. Evidence: EMA10 is above EMA40 (ADX 49, trending); RSI 68; 24d momentum +0.6%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.64,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.994,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.716,
+        "ema_fast": 162.64326,
+        "ema_slow": 162.3251,
+        "adx": 49.01744,
+        "rsi": 67.64625,
+        "roc": 0.00566,
+        "bb_z": 0.64053,
+        "donchian_hi": 162.912,
+        "donchian_lo": 161.888,
+        "ann_vol": 0.06379
+      }
+    },
+    {
+      "date": "2026-12-28 22:00",
+      "pair": "USDJPY",
+      "side": "SELL",
+      "delta_weight": -0.0468,
+      "target_weight": 0.1667,
+      "price": 162.634,
+      "aud_per_quote": 0.009441,
+      "equity_at_trade": 9704.941,
+      "why": "LONG USDJPY at 162.63, sized to 17% of equity (signed weight +0.17). Net ensemble tilt +0.55. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.60. Evidence: EMA10 is above EMA40 (ADX 47, trending); RSI 61; 24d momentum +0.5%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.603,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.994,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.634,
+        "ema_fast": 162.63771,
+        "ema_slow": 162.33896,
+        "adx": 47.00717,
+        "rsi": 61.324,
+        "roc": 0.00515,
+        "bb_z": 0.1245,
+        "donchian_hi": 162.912,
+        "donchian_lo": 162.006,
+        "ann_vol": 0.06487
+      }
+    },
+    {
+      "date": "2026-12-28 23:00",
+      "pair": "ETHUSD",
+      "side": "SELL",
+      "delta_weight": -0.0211,
+      "target_weight": -0.062,
+      "price": 1555.06006,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9706.9467,
+      "why": "SHORT ETHUSD at 1555.1, sized to 6% of equity (signed weight -0.06). Net ensemble tilt -0.53. Driven by: Breakout -1.00, Momentum -0.80, Trend -0.25. Evidence: EMA10 is below EMA40 (ADX 26, trending); RSI 51; 24d momentum -1.4%; price +1.2\u03c3 from its Bollinger mean. Realised vol 40%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.25,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.805,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 1555.06006,
+        "ema_fast": 1549.56215,
+        "ema_slow": 1557.98907,
+        "adx": 25.77975,
+        "rsi": 51.19101,
+        "roc": -0.01434,
+        "bb_z": 1.19577,
+        "donchian_hi": 1565.31006,
+        "donchian_lo": 1521.59998,
+        "ann_vol": 0.39726
+      }
+    },
+    {
+      "date": "2026-12-28 23:00",
+      "pair": "SOLUSD",
+      "side": "BUY",
+      "delta_weight": 0.0218,
+      "target_weight": -0.0307,
+      "price": 59.4,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9706.9467,
+      "why": "SHORT SOLUSD at 59.4, sized to 3% of equity (signed weight -0.03). Net ensemble tilt -0.26. Driven by: Breakout -1.00, Momentum -0.52, Trend -0.18. Evidence: EMA10 is below EMA40 (ADX 21, trending); RSI 53; 24d momentum -0.6%; price +1.5\u03c3 from its Bollinger mean. Realised vol 34%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.182,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.519,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 59.4,
+        "ema_fast": 59.18554,
+        "ema_slow": 59.43197,
+        "adx": 20.95117,
+        "rsi": 52.80775,
+        "roc": -0.00602,
+        "bb_z": 1.49718,
+        "donchian_hi": 59.66,
+        "donchian_lo": 58.04,
+        "ann_vol": 0.34098
+      }
+    },
+    {
+      "date": "2026-12-28 23:00",
+      "pair": "USDJPY",
+      "side": "BUY",
+      "delta_weight": 0.0316,
+      "target_weight": 0.1983,
+      "price": 162.698,
+      "aud_per_quote": 0.009441,
+      "equity_at_trade": 9706.9467,
+      "why": "LONG USDJPY at 162.7, sized to 20% of equity (signed weight +0.20). Net ensemble tilt +0.54. Driven by: Breakout +1.00, Momentum +1.00, Trend +0.59. Evidence: EMA10 is above EMA40 (ADX 45, trending); RSI 65; 24d momentum +0.6%. Realised vol 6%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.589,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.999,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.698,
+        "ema_fast": 162.65165,
+        "ema_slow": 162.35741,
+        "adx": 44.95082,
+        "rsi": 64.86387,
+        "roc": 0.00555,
+        "bb_z": 0.4399,
+        "donchian_hi": 162.912,
+        "donchian_lo": 162.045,
+        "ann_vol": 0.06436
+      }
     }
   ],
   "equity_history": [
@@ -26765,77 +28939,160 @@
     [
       "2026-12-25 23:00",
       9734.2
+    ],
+    [
+      "2026-12-28 00:00",
+      9711.59
+    ],
+    [
+      "2026-12-28 01:00",
+      9709.38
+    ],
+    [
+      "2026-12-28 02:00",
+      9702.89
+    ],
+    [
+      "2026-12-28 03:00",
+      9712.32
+    ],
+    [
+      "2026-12-28 04:00",
+      9712.49
+    ],
+    [
+      "2026-12-28 05:00",
+      9710.17
+    ],
+    [
+      "2026-12-28 06:00",
+      9711.85
+    ],
+    [
+      "2026-12-28 07:00",
+      9714.57
+    ],
+    [
+      "2026-12-28 08:00",
+      9731.64
+    ],
+    [
+      "2026-12-28 09:00",
+      9727.28
+    ],
+    [
+      "2026-12-28 10:00",
+      9722.58
+    ],
+    [
+      "2026-12-28 11:00",
+      9722.13
+    ],
+    [
+      "2026-12-28 12:00",
+      9727.21
+    ],
+    [
+      "2026-12-28 13:00",
+      9717.51
+    ],
+    [
+      "2026-12-28 14:00",
+      9715.31
+    ],
+    [
+      "2026-12-28 15:00",
+      9714.3
+    ],
+    [
+      "2026-12-28 16:00",
+      9718.36
+    ],
+    [
+      "2026-12-28 17:00",
+      9716.81
+    ],
+    [
+      "2026-12-28 18:00",
+      9719.47
+    ],
+    [
+      "2026-12-28 19:00",
+      9715.17
+    ],
+    [
+      "2026-12-28 20:00",
+      9705.28
+    ],
+    [
+      "2026-12-28 21:00",
+      9706.7
+    ],
+    [
+      "2026-12-28 22:00",
+      9704.92
+    ],
+    [
+      "2026-12-28 23:00",
+      9705.3
     ]
   ],
   "data_quality": {
-    "excluded": [
-      "AUDUSD",
-      "NZDUSD",
-      "USDCAD",
-      "USDCHF",
-      "USDJPY"
-    ],
-    "reasons": {
-      "USDJPY": "stale (16 unchanged closes)",
-      "AUDUSD": "stale (16 unchanged closes)",
-      "USDCAD": "stale (12 unchanged closes)",
-      "USDCHF": "stale (17 unchanged closes)",
-      "NZDUSD": "stale (16 unchanged closes)"
-    },
-    "date": "2026-12-25 23:00",
+    "excluded": [],
+    "reasons": {},
+    "date": "2026-12-28 23:00",
     "close_only": [],
     "close_only_policy": "refuse"
   },
   "bars_held": {
-    "ETHUSD": 1,
-    "SOLUSD": 34,
-    "GBPUSD": 35,
-    "USDJPY": 15,
-    "AUDUSD": 51,
-    "USDCAD": 32,
-    "BTCUSD": 39
+    "SOLUSD": 21,
+    "BTCUSD": 15,
+    "USDCAD": 21,
+    "ETHUSD": 21,
+    "USDJPY": 7,
+    "AUDUSD": 23
   },
   "cumulative": {
     "from": "2026-11-13 17:00",
     "start_equity": 10000.0,
-    "price_pnl": -6.508684861196167,
-    "carry": -1.4834077419030296,
-    "cost": 257.8055150349245,
+    "price_pnl": -16.611744811381627,
+    "carry": -1.6195039740851087,
+    "cost": 276.4654057757976,
     "by_pair": {
       "AUDUSD": {
-        "pnl": 37.44169450619449,
-        "carry": -0.8050934970388424,
-        "cost": 5.330135182641644
+        "pnl": 40.29369912444502,
+        "carry": -0.8976883516705694,
+        "cost": 5.79624857819441
       },
       "BTCUSD": {
-        "pnl": 16.886856289810655,
+        "pnl": 8.208908831587031,
         "carry": 0.0,
-        "cost": 55.70660612412501
+        "cost": 56.98196576063494
       },
       "ETHUSD": {
-        "pnl": 80.27760545953724,
+        "pnl": 80.44838884372199,
         "carry": 0.0,
-        "cost": 67.42597286921853
+        "cost": 73.43042788320008
       },
       "EURUSD": {
-        "pnl": -45.36749554347059,
-        "carry": -0.3760031531632521,
-        "cost": 4.096349646884688
+        "pnl": -45.69399834757288,
+        "carry": -0.37630477416597474,
+        "cost": 4.151927168469962
       },
       "GBPUSD": {
-        "pnl": -19.21007266134457,
-        "carry": -0.3448914344158158,
-        "cost": 4.567042818031116
+        "pnl": -18.85010195000633,
+        "carry": -0.35098603029971687,
+        "cost": 4.945580659424467
       },
       "NZDUSD": {
-        "pnl": -21.994613638410215,
-        "carry": -0.5792048637140816,
-        "cost": 10.135002581640887
+        "pnl": -11.355029113045173,
+        "carry": -0.6268661814375167,
+        "cost": 12.74006885614993
       },
       "SOLUSD": {
-        "pnl": -76.962760029238,
+        "pnl": -93.40104921191444,
         "carry": 0.0,
-        "cost": 96.53319433345618
+        "cost": 103.0066678104855
       },
       "USDCHF": {
         "pnl": 19.140878371245794,
@@ -26843,133 +29100,322 @@
         "cost": 6.5164730137921225
       },
       "USDJPY": {
-        "pnl": 7.333048950623604,
-        "carry": 0.28626948681820363,
-        "cost": 3.102883317860268
+        "pnl": 11.931117202306398,
+        "carry": 0.2910740260121932,
+        "cost": 3.6615512489010955
       },
       "USDCAD": {
-        "pnl": -4.053826566144555,
-        "carry": -0.1525141306731617,
-        "cost": 4.391855147274006
+        "pnl": -7.334558562149003,
+        "carry": -0.14676251280744548,
+        "cost": 5.234494796545102
       }
     },
-    "to": "2026-12-25 23:00",
-    "bars": 207
+    "to": "2026-12-28 23:00",
+    "bars": 231
   },
   "decisions": {
-    "BTCUSD": {
-      "weight": 0.0323,
-      "tilt": 0.2982,
+    "EURUSD": {
+      "weight": 0.0,
+      "tilt": 0.0,
+      "regime": "ranging",
+      "agents": {
+        "trend": -0.0,
+        "breakout": -1.0,
+        "meanrev": 0.227,
+        "momentum": -0.996,
+        "carry": 0.05
+      },
+      "indicators": {
+        "price": 1.06724,
+        "ema_fast": 1.06741,
+        "ema_slow": 1.06862,
+        "adx": 13.29339,
+        "rsi": 40.16507,
+        "roc": -0.00299,
+        "bb_z": -0.79663,
+        "donchian_hi": 1.07043,
+        "donchian_lo": 1.06689,
+        "ann_vol": 0.06067
+      },
+      "text": "No position in EURUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band."
+    },
+    "GBPUSD": {
+      "weight": 0.0,
+      "tilt": 0.0,
       "regime": "trending",
       "agents": {
-        "trend": 0.437,
+        "trend": -0.252,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.996,
+        "carry": 0.1
+      },
+      "indicators": {
+        "price": 1.27732,
+        "ema_fast": 1.27707,
+        "ema_slow": 1.27778,
+        "adx": 28.93326,
+        "rsi": 48.88589,
+        "roc": -0.00181,
+        "bb_z": 0.65542,
+        "donchian_hi": 1.27908,
+        "donchian_lo": 1.27525,
+        "ann_vol": 0.05669
+      },
+      "text": "No position in GBPUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band."
+    },
+    "USDJPY": {
+      "weight": 0.1983,
+      "tilt": 0.542,
+      "regime": "trending",
+      "agents": {
+        "trend": 0.589,
         "breakout": 1.0,
         "meanrev": -0.0,
-        "momentum": 0.67,
+        "momentum": 0.999,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 162.698,
+        "ema_fast": 162.65165,
+        "ema_slow": 162.35741,
+        "adx": 44.95082,
+        "rsi": 64.86387,
+        "roc": 0.00555,
+        "bb_z": 0.4399,
+        "donchian_hi": 162.912,
+        "donchian_lo": 162.045,
+        "ann_vol": 0.06436
+      },
+      "text": "LONG USDJPY at 162.7, sized to 20% of equity (signed weight +0.20). Net ensemble tilt +0.54. Driven by: Breakout +1.00, Momentum +1.00, Trend +0.59. Evidence: EMA10 is above EMA40 (ADX 45, trending); RSI 65; 24d momentum +0.6%. Realised vol 6%; the vol-target + per-pair cap set the final size."
+    },
+    "AUDUSD": {
+      "weight": -0.25,
+      "tilt": -0.9198,
+      "regime": "trending",
+      "agents": {
+        "trend": -0.11,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.957,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.651,
+        "ema_fast": 0.65086,
+        "ema_slow": 0.65105,
+        "adx": 34.39808,
+        "rsi": 52.18152,
+        "roc": -0.00241,
+        "bb_z": 0.96705,
+        "donchian_hi": 0.65155,
+        "donchian_lo": 0.648,
+        "ann_vol": 0.08554
+      },
+      "text": "SHORT AUDUSD at 0.651, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.92. Driven by: Breakout -1.00, Momentum -0.96, Trend -0.11. Leaning against: carry +0.17. Evidence: EMA10 is below EMA40 (ADX 34, trending); RSI 52; 24d momentum -0.2%. Realised vol 9%; the vol-target + per-pair cap set the final size."
+    },
+    "USDCAD": {
+      "weight": 0.25,
+      "tilt": 0.92,
+      "regime": "ranging",
+      "agents": {
+        "trend": 0.0,
+        "breakout": 1.0,
+        "meanrev": 0.225,
+        "momentum": 0.921,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 1.43525,
+        "ema_fast": 1.43558,
+        "ema_slow": 1.4352,
+        "adx": 15.18758,
+        "rsi": 48.51562,
+        "roc": 0.0008,
+        "bb_z": -0.78835,
+        "donchian_hi": 1.43749,
+        "donchian_lo": 1.4334,
+        "ann_vol": 0.04344
+      },
+      "text": "LONG USDCAD at 1.4353, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.92. Driven by: Breakout +1.00, Momentum +0.92, Carry +0.22. Evidence: EMA10 is above EMA40 (ADX 15, ranging); RSI 49; 24d momentum +0.1%. Realised vol 4%; the vol-target + per-pair cap set the final size."
+    },
+    "USDCHF": {
+      "weight": 0.0,
+      "tilt": 0.0,
+      "regime": "trending",
+      "agents": {
+        "trend": 0.277,
+        "breakout": 1.0,
+        "meanrev": 0.0,
+        "momentum": 0.999,
+        "carry": 0.5
+      },
+      "indicators": {
+        "price": 0.86451,
+        "ema_fast": 0.86466,
+        "ema_slow": 0.86359,
+        "adx": 26.09939,
+        "rsi": 54.34748,
+        "roc": 0.00396,
+        "bb_z": -0.73513,
+        "donchian_hi": 0.86607,
+        "donchian_lo": 0.86308,
+        "ann_vol": 0.06904
+      },
+      "text": "No position in USDCHF: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band."
+    },
+    "NZDUSD": {
+      "weight": 0.0,
+      "tilt": 0.0,
+      "regime": "trending",
+      "agents": {
+        "trend": -0.36,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -1.0,
+        "carry": 0.225
+      },
+      "indicators": {
+        "price": 0.53795,
+        "ema_fast": 0.53782,
+        "ema_slow": 0.53835,
+        "adx": 29.77665,
+        "rsi": 47.45124,
+        "roc": -0.0036,
+        "bb_z": 1.07471,
+        "donchian_hi": 0.53824,
+        "donchian_lo": 0.53648,
+        "ann_vol": 0.07532
+      },
+      "text": "No position in NZDUSD: the agents' net view (tilt +0.00) was too weak/conflicted to clear the no-trade band."
+    },
+    "BTCUSD": {
+      "weight": -0.0073,
+      "tilt": -0.0626,
+      "regime": "trending",
+      "agents": {
+        "trend": -0.259,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.918,
         "carry": 0.0
       },
       "indicators": {
-        "price": 49905.48047,
-        "ema_fast": 49693.16764,
-        "ema_slow": 49168.44083,
-        "adx": 26.44444,
-        "rsi": 60.75285,
-        "roc": 0.01472,
-        "bb_z": 0.41109,
-        "donchian_hi": 50648.26953,
-        "donchian_lo": 49126.01172,
-        "ann_vol": 0.37545
+        "price": 48543.07031,
+        "ema_fast": 48542.97581,
+        "ema_slow": 48793.41475,
+        "adx": 20.04717,
+        "rsi": 45.92096,
+        "roc": -0.01434,
+        "bb_z": 0.73034,
+        "donchian_hi": 48893.33984,
+        "donchian_lo": 47684.23828,
+        "ann_vol": 0.34262
       },
-      "text": "LONG BTCUSD at 49905, sized to 3% of equity (signed weight +0.03). Net ensemble tilt +0.30. Driven by: Breakout +1.00, Momentum +0.67, Trend +0.44. Evidence: EMA10 is above EMA40 (ADX 26, trending); RSI 61; 24d momentum +1.5%. Realised vol 38%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT BTCUSD at 48543, sized to 1% of equity (signed weight -0.01). Net ensemble tilt -0.06. Driven by: Breakout -1.00, Momentum -0.92, Trend -0.26. Evidence: EMA10 is below EMA40 (ADX 20, trending); RSI 46; 24d momentum -1.4%. Realised vol 34%; the vol-target + per-pair cap set the final size."
     },
     "ETHUSD": {
-      "weight": 0.009,
-      "tilt": 0.0829,
-      "regime": "ranging",
+      "weight": -0.062,
+      "tilt": -0.5288,
+      "regime": "trending",
       "agents": {
-        "trend": 0.0,
-        "breakout": 1.0,
-        "meanrev": -0.096,
-        "momentum": 0.953,
+        "trend": -0.25,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.805,
         "carry": 0.0
       },
       "indicators": {
-        "price": 1588.0,
-        "ema_fast": 1582.30832,
-        "ema_slow": 1569.34808,
-        "adx": 19.86067,
-        "rsi": 57.68342,
-        "roc": 0.01789,
-        "bb_z": 0.32198,
-        "donchian_hi": 1623.44995,
-        "donchian_lo": 1557.44995,
-        "ann_vol": 0.48466
+        "price": 1555.06006,
+        "ema_fast": 1549.56215,
+        "ema_slow": 1557.98907,
+        "adx": 25.77975,
+        "rsi": 51.19101,
+        "roc": -0.01434,
+        "bb_z": 1.19577,
+        "donchian_hi": 1565.31006,
+        "donchian_lo": 1521.59998,
+        "ann_vol": 0.39726
       },
-      "text": "LONG ETHUSD at 1588, sized to 1% of equity (signed weight +0.01). Net ensemble tilt +0.08. Driven by: Breakout +1.00, Momentum +0.95. Leaning against: meanrev -0.10. Evidence: EMA10 is above EMA40 (ADX 20, ranging); RSI 58; 24d momentum +1.8%. Realised vol 48%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT ETHUSD at 1555.1, sized to 6% of equity (signed weight -0.06). Net ensemble tilt -0.53. Driven by: Breakout -1.00, Momentum -0.80, Trend -0.25. Evidence: EMA10 is below EMA40 (ADX 26, trending); RSI 51; 24d momentum -1.4%; price +1.2\u03c3 from its Bollinger mean. Realised vol 40%; the vol-target + per-pair cap set the final size."
     },
     "SOLUSD": {
-      "weight": 0.0587,
-      "tilt": 0.5414,
-      "regime": "ranging",
+      "weight": -0.0307,
+      "tilt": -0.2618,
+      "regime": "trending",
       "agents": {
-        "trend": 0.0,
-        "breakout": 1.0,
-        "meanrev": 0.09,
-        "momentum": 0.149,
+        "trend": -0.182,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.519,
         "carry": 0.0
       },
       "indicators": {
-        "price": 61.33,
-        "ema_fast": 61.22268,
-        "ema_slow": 60.92904,
-        "adx": 19.01674,
-        "rsi": 53.49433,
-        "roc": 0.00245,
-        "bb_z": -0.30111,
-        "donchian_hi": 62.65,
-        "donchian_lo": 60.57,
-        "ann_vol": 0.35712
+        "price": 59.4,
+        "ema_fast": 59.18554,
+        "ema_slow": 59.43197,
+        "adx": 20.95117,
+        "rsi": 52.80775,
+        "roc": -0.00602,
+        "bb_z": 1.49718,
+        "donchian_hi": 59.66,
+        "donchian_lo": 58.04,
+        "ann_vol": 0.34098
       },
-      "text": "LONG SOLUSD at 61.33, sized to 6% of equity (signed weight +0.06). Net ensemble tilt +0.54. Driven by: Breakout +1.00, Momentum +0.15, Mean-reversion +0.09. Evidence: EMA10 is above EMA40 (ADX 19, ranging); RSI 53; 24d momentum +0.2%. Realised vol 36%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT SOLUSD at 59.4, sized to 3% of equity (signed weight -0.03). Net ensemble tilt -0.26. Driven by: Breakout -1.00, Momentum -0.52, Trend -0.18. Evidence: EMA10 is below EMA40 (ADX 21, trending); RSI 53; 24d momentum -0.6%; price +1.5\u03c3 from its Bollinger mean. Realised vol 34%; the vol-target + per-pair cap set the final size."
     }
   },
   "daily": {
-    "date": "2026-12-25 23:00",
-    "start_equity": 9737.37,
-    "end_equity": 9734.2,
-    "pnl_pct": -0.000326,
+    "date": "2026-12-28 23:00",
+    "start_equity": 9704.92,
+    "end_equity": 9705.3,
+    "pnl_pct": 0.00021,
     "carry_pct": -0.0,
-    "cost_pct": -0.0,
-    "net_pct": -0.000326,
-    "net_aud": -3.17,
+    "cost_pct": -0.000169,
+    "net_pct": 3.9e-05,
+    "net_aud": 0.38,
     "by_pair": [
       {
         "pair": "SOLUSD",
-        "weight": 0.0467,
-        "move": -0.005029,
-        "fx": 0.0,
-        "contrib": -0.000235
+        "weight": -0.0525,
+        "move": 0.002024,
+        "fx": 0.000391,
+        "contrib": -0.000106
       },
       {
-        "pair": "BTCUSD",
-        "weight": 0.0333,
-        "move": -0.004169,
-        "fx": 0.0,
-        "contrib": -0.000139
+        "pair": "AUDUSD",
+        "weight": -0.25,
+        "move": -0.000391,
+        "fx": 0.000391,
+        "contrib": 9.8e-05
+      },
+      {
+        "pair": "USDJPY",
+        "weight": 0.1667,
+        "move": 0.000393,
+        "fx": -3e-06,
+        "contrib": 6.6e-05
+      },
+      {
+        "pair": "USDCAD",
+        "weight": 0.25,
+        "move": 0.000244,
+        "fx": 0.000147,
+        "contrib": 6.1e-05
       },
       {
         "pair": "ETHUSD",
-        "weight": -0.0079,
-        "move": -0.006121,
-        "fx": 0.0,
-        "contrib": 4.8e-05
+        "weight": -0.0409,
+        "move": -0.001361,
+        "fx": 0.000391,
+        "contrib": 5.6e-05
       },
       {
-        "pair": "GBPUSD",
-        "weight": 0.0162,
-        "move": 0.0,
-        "fx": 0.0,
-        "contrib": 0.0
+        "pair": "BTCUSD",
+        "weight": -0.0146,
+        "move": -0.002412,
+        "fx": 0.000391,
+        "contrib": 3.5e-05
       }
     ],
     "halted": false

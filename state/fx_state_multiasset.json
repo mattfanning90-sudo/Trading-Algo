@@ -18,31 +18,31 @@
     "AUDUSD"
   ],
   "initial_capital": 10000.0,
-  "equity": 9888.95690192097,
+  "equity": 9889.681817838811,
   "positions": {
-    "SHY": 0.07053,
-    "AGG": 0.00013,
-    "QQQ": -0.00419,
-    "TLT": 0.0208,
-    "NVDA": -0.07869,
     "MSFT": -0.00306,
-    "AUDUSD": -0.07289,
-    "SPY": -0.03471,
-    "AAPL": 0.00157
+    "SPY": -0.13329,
+    "AAPL": 0.00157,
+    "AGG": 0.00013,
+    "TLT": 0.0208,
+    "NVDA": -0.03603,
+    "SHY": 0.25,
+    "QQQ": -0.11336,
+    "AUDUSD": -0.25
   },
   "last_close": {
-    "AAPL": 345.6700134277344,
-    "MSFT": 466.6300048828125,
-    "NVDA": 141.8300018310547,
-    "SPY": 740.22998046875,
-    "QQQ": 680.8400268554688,
+    "AAPL": 343.760009765625,
+    "MSFT": 463.7300109863281,
+    "NVDA": 141.85000610351562,
+    "SPY": 738.5800170898438,
+    "QQQ": 678.6699829101562,
     "TLT": 79.66999816894531,
-    "IEF": 90.7300033569336,
-    "AGG": 95.38999938964844,
-    "SHY": 81.12999725341797,
-    "AUDUSD": 0.6525711417198181
+    "IEF": 90.72000122070312,
+    "AGG": 95.33999633789062,
+    "SHY": 81.12000274658203,
+    "AUDUSD": 0.6509992480278015
   },
-  "last_bar_date": "2026-12-25",
+  "last_bar_date": "2026-12-28",
   "peak_equity": 10138.907268957822,
   "risk_halted": false,
   "halt_cooldown": 0,
@@ -2867,6 +2867,161 @@
         "donchian_lo": 684.51824,
         "ann_vol": 0.26191
       }
+    },
+    {
+      "date": "2026-12-28",
+      "pair": "AUDUSD",
+      "side": "SELL",
+      "delta_weight": -0.1771,
+      "target_weight": -0.25,
+      "price": 0.651,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9891.3782,
+      "why": "SHORT AUDUSD at 0.651, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.81. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.93. Leaning against: carry +0.17. Evidence: EMA20 is below EMA100 (ADX 54, trending); RSI 40; 60d momentum -6.0%. Realised vol 8%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.929,
+        "breakout": -1.0,
+        "meanrev": 0.0,
+        "momentum": -1.0,
+        "carry": 0.175
+      },
+      "indicators": {
+        "price": 0.651,
+        "ema_fast": 0.65425,
+        "ema_slow": 0.68146,
+        "adx": 53.50522,
+        "rsi": 39.67334,
+        "roc": -0.06043,
+        "bb_z": -0.32551,
+        "donchian_hi": 0.70678,
+        "donchian_lo": 0.63771,
+        "ann_vol": 0.0794
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "pair": "NVDA",
+      "side": "BUY",
+      "delta_weight": 0.0427,
+      "target_weight": -0.036,
+      "price": 141.85001,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9891.3782,
+      "why": "SHORT NVDA at 141.85, sized to 4% of equity (signed weight -0.04). Net ensemble tilt -0.10. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.91. Evidence: EMA20 is below EMA100 (ADX 31, trending); RSI 48; 60d momentum -39.3%. Realised vol 119%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.909,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -1.0,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 141.85001,
+        "ema_fast": 140.4972,
+        "ema_slow": 178.15088,
+        "adx": 31.12219,
+        "rsi": 47.71328,
+        "roc": -0.3927,
+        "bb_z": 0.44665,
+        "donchian_hi": 233.54672,
+        "donchian_lo": 118.25,
+        "ann_vol": 1.19456
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "pair": "QQQ",
+      "side": "SELL",
+      "delta_weight": -0.1092,
+      "target_weight": -0.1134,
+      "price": 678.66998,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9891.3782,
+      "why": "SHORT QQQ at 678.67, sized to 11% of equity (signed weight -0.11). Net ensemble tilt -0.33. Driven by: Breakout -1.00, Momentum -1.00, Mean-reversion -0.32. Evidence: EMA20 is below EMA100 (ADX 19, ranging); RSI 56; 60d momentum -9.3%; price +1.2\u03c3 from its Bollinger mean. Realised vol 38%; the vol-target + per-pair cap set the final size.",
+      "regime": "ranging",
+      "agents": {
+        "trend": -0.0,
+        "breakout": -1.0,
+        "meanrev": -0.315,
+        "momentum": -0.998,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 678.66998,
+        "ema_fast": 662.1008,
+        "ema_slow": 682.3221,
+        "adx": 19.15456,
+        "rsi": 56.35007,
+        "roc": -0.09302,
+        "bb_z": 1.16674,
+        "donchian_hi": 751.55843,
+        "donchian_lo": 605.17385,
+        "ann_vol": 0.37958
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "pair": "SHY",
+      "side": "BUY",
+      "delta_weight": 0.1795,
+      "target_weight": 0.25,
+      "price": 81.12,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9891.3782,
+      "why": "LONG SHY at 81.12, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.78. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.80. Evidence: EMA20 is above EMA100 (ADX 22, trending); RSI 57; 60d momentum +1.0%. Realised vol 1%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": 0.802,
+        "breakout": 1.0,
+        "meanrev": -0.0,
+        "momentum": 0.987,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 81.12,
+        "ema_fast": 81.06436,
+        "ema_slow": 80.75807,
+        "adx": 22.21386,
+        "rsi": 56.99154,
+        "roc": 0.0104,
+        "bb_z": 0.58986,
+        "donchian_hi": 81.29334,
+        "donchian_lo": 80.26512,
+        "ann_vol": 0.01455
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "pair": "SPY",
+      "side": "SELL",
+      "delta_weight": -0.0986,
+      "target_weight": -0.1333,
+      "price": 738.58002,
+      "aud_per_quote": 1.5361,
+      "equity_at_trade": 9891.3782,
+      "why": "SHORT SPY at 738.58, sized to 13% of equity (signed weight -0.13). Net ensemble tilt -0.39. Driven by: Breakout -1.00, Momentum -0.92, Trend -0.38. Evidence: EMA20 is below EMA100 (ADX 23, trending); RSI 57; 60d momentum -3.7%; price +1.0\u03c3 from its Bollinger mean. Realised vol 26%; the vol-target + per-pair cap set the final size.",
+      "regime": "trending",
+      "agents": {
+        "trend": -0.38,
+        "breakout": -1.0,
+        "meanrev": -0.0,
+        "momentum": -0.922,
+        "carry": 0.0
+      },
+      "indicators": {
+        "price": 738.58002,
+        "ema_fast": 724.22501,
+        "ema_slow": 738.02037,
+        "adx": 22.90669,
+        "rsi": 56.90351,
+        "roc": -0.03723,
+        "bb_z": 1.03702,
+        "donchian_hi": 776.88707,
+        "donchian_lo": 684.51824,
+        "ann_vol": 0.26196
+      }
     }
   ],
   "equity_history": [
@@ -2985,35 +3140,39 @@
     [
       "2026-12-25",
       9888.96
+    ],
+    [
+      "2026-12-28",
+      9889.68
     ]
   ],
   "data_quality": {
     "excluded": [],
     "reasons": {},
-    "date": "2026-12-25",
+    "date": "2026-12-28",
     "close_only": [],
     "close_only_policy": "refuse"
   },
   "bars_held": {
-    "SHY": 28,
-    "AGG": 3,
-    "QQQ": 27,
-    "TLT": 7,
-    "NVDA": 28,
-    "MSFT": 17,
-    "AUDUSD": 25,
-    "SPY": 23,
-    "AAPL": 10
+    "MSFT": 18,
+    "SPY": 24,
+    "AAPL": 11,
+    "AGG": 4,
+    "TLT": 8,
+    "NVDA": 29,
+    "SHY": 29,
+    "QQQ": 28,
+    "AUDUSD": 26
   },
   "cumulative": {
     "from": "2026-11-13",
     "start_equity": 10000.0,
-    "price_pnl": -79.20956452557697,
-    "carry": -1.303531436293915,
-    "cost": 30.530002117172238,
+    "price_pnl": -76.66409995992298,
+    "carry": -1.4276811876855653,
+    "cost": 32.226401013594774,
     "by_pair": {
       "AAPL": {
-        "pnl": 15.879251944586747,
+        "pnl": 15.7932575769192,
         "carry": -0.06291227931962151,
         "cost": 3.2912044616778275
       },
@@ -3023,24 +3182,24 @@
         "cost": 3.6903975447847848
       },
       "MSFT": {
-        "pnl": -84.02001412273876,
-        "carry": -0.005280352974771552,
+        "pnl": -83.83150007836174,
+        "carry": -0.0059017124844199745,
         "cost": 2.9134092852117246
       },
       "NVDA": {
-        "pnl": 53.90762386588352,
-        "carry": -0.33716086283614477,
-        "cost": 2.0186752740321747
+        "pnl": 53.797603759783584,
+        "carry": -0.3531395490499468,
+        "cost": 2.398420258822086
       },
       "SHY": {
-        "pnl": -1.5837565240729456,
+        "pnl": -1.6698859700197133,
         "carry": 0.0,
-        "cost": 4.543601317966169
+        "cost": 5.00301980837865
       },
       "SPY": {
-        "pnl": -41.68068847748382,
-        "carry": -0.07814835917009828,
-        "cost": 2.1284758734557547
+        "pnl": -40.91375073701038,
+        "carry": -0.08519652537267891,
+        "cost": 2.4850770947932723
       },
       "TLT": {
         "pnl": -40.90454265172319,
@@ -3048,152 +3207,152 @@
         "cost": 4.093395840939037
       },
       "AGG": {
-        "pnl": -0.0026231092379745188,
+        "pnl": -0.003298624053687732,
         "carry": -0.023196716113610853,
         "cost": 1.8739933580953114
       },
       "QQQ": {
-        "pnl": 23.742113653417537,
-        "carry": -0.07257139675070277,
-        "cost": 5.306421781624961
+        "pnl": 23.874497602793294,
+        "carry": -0.07342221254986189,
+        "cost": 5.664377327176608
       },
       "AUDUSD": {
-        "pnl": 0.5430123562789424,
-        "carry": -0.5889475548898302,
-        "cost": 0.6704273793845003
+        "pnl": 2.283460622236695,
+        "carry": -0.6885982785562903,
+        "cost": 0.813106033715479
       }
     },
-    "to": "2026-12-25",
-    "bars": 29
+    "to": "2026-12-28",
+    "bars": 30
   },
   "decisions": {
     "AAPL": {
-      "weight": -0.0054,
-      "tilt": -0.06,
+      "weight": -0.0014,
+      "tilt": -0.0042,
       "regime": "ranging",
       "agents": {
         "trend": 0.0,
         "breakout": 1.0,
-        "meanrev": -0.1,
-        "momentum": 0.606,
+        "meanrev": -0.038,
+        "momentum": 0.531,
         "carry": 0.0
       },
       "indicators": {
-        "price": 345.67001,
-        "ema_fast": 342.4601,
-        "ema_slow": 335.05264,
-        "adx": 15.07597,
-        "rsi": 52.99321,
-        "roc": 0.03669,
-        "bb_z": 0.337,
+        "price": 343.76001,
+        "ema_fast": 342.2782,
+        "ema_slow": 335.01482,
+        "adx": 15.40543,
+        "rsi": 50.88915,
+        "roc": 0.03096,
+        "bb_z": 0.1263,
         "donchian_hi": 360.82999,
         "donchian_lo": 323.20001,
-        "ann_vol": 0.19708
+        "ann_vol": 0.1975
       },
-      "text": "SHORT AAPL at 345.67, sized to 1% of equity (signed weight -0.01). Net ensemble tilt -0.06. Driven by: Mean-reversion -0.10. Leaning against: breakout +1.00, momentum +0.61. Evidence: EMA20 is above EMA100 (ADX 15, ranging); RSI 53; 60d momentum +3.7%. Realised vol 20%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT AAPL at 343.76, sized to 0% of equity (signed weight -0.00). Net ensemble tilt -0.00. Leaning against: breakout +1.00, momentum +0.53. Evidence: EMA20 is above EMA100 (ADX 15, ranging); RSI 51; 60d momentum +3.1%. Realised vol 20%; the vol-target + per-pair cap set the final size."
     },
     "MSFT": {
-      "weight": -0.0043,
-      "tilt": -0.0478,
+      "weight": -0.0165,
+      "tilt": -0.048,
       "regime": "trending",
       "agents": {
-        "trend": -0.448,
+        "trend": -0.45,
         "breakout": -1.0,
         "meanrev": -0.0,
-        "momentum": -0.94,
+        "momentum": -0.95,
         "carry": 0.0
       },
       "indicators": {
-        "price": 466.63,
-        "ema_fast": 461.17134,
-        "ema_slow": 479.83669,
-        "adx": 21.31905,
-        "rsi": 49.97108,
-        "roc": -0.09661,
-        "bb_z": 0.61428,
+        "price": 463.73001,
+        "ema_fast": 460.89515,
+        "ema_slow": 479.77926,
+        "adx": 21.38686,
+        "rsi": 48.60351,
+        "roc": -0.10222,
+        "bb_z": 0.46673,
         "donchian_hi": 558.07197,
         "donchian_lo": 418.67001,
-        "ann_vol": 0.33527
+        "ann_vol": 0.33518
       },
-      "text": "SHORT MSFT at 466.63, sized to 0% of equity (signed weight -0.00). Net ensemble tilt -0.05. Driven by: Breakout -1.00, Momentum -0.94, Trend -0.45. Evidence: EMA20 is below EMA100 (ADX 21, trending); RSI 50; 60d momentum -9.7%. Realised vol 34%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT MSFT at 463.73, sized to 2% of equity (signed weight -0.02). Net ensemble tilt -0.05. Driven by: Breakout -1.00, Momentum -0.95, Trend -0.45. Evidence: EMA20 is below EMA100 (ADX 21, trending); RSI 49; 60d momentum -10.2%. Realised vol 34%; the vol-target + per-pair cap set the final size."
     },
     "NVDA": {
-      "weight": -0.0787,
-      "tilt": -0.8776,
+      "weight": -0.036,
+      "tilt": -0.1048,
       "regime": "trending",
       "agents": {
-        "trend": -0.911,
+        "trend": -0.909,
         "breakout": -1.0,
         "meanrev": -0.0,
         "momentum": -1.0,
         "carry": 0.0
       },
       "indicators": {
-        "price": 141.83,
-        "ema_fast": 140.4953,
-        "ema_slow": 178.15048,
-        "adx": 30.90338,
-        "rsi": 47.69816,
-        "roc": -0.39279,
-        "bb_z": 0.44487,
+        "price": 141.85001,
+        "ema_fast": 140.4972,
+        "ema_slow": 178.15088,
+        "adx": 31.12219,
+        "rsi": 47.71328,
+        "roc": -0.3927,
+        "bb_z": 0.44665,
         "donchian_hi": 233.54672,
         "donchian_lo": 118.25,
         "ann_vol": 1.19456
       },
-      "text": "SHORT NVDA at 141.83, sized to 8% of equity (signed weight -0.08). Net ensemble tilt -0.88. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.91. Evidence: EMA20 is below EMA100 (ADX 31, trending); RSI 48; 60d momentum -39.3%. Realised vol 119%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT NVDA at 141.85, sized to 4% of equity (signed weight -0.04). Net ensemble tilt -0.10. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.91. Evidence: EMA20 is below EMA100 (ADX 31, trending); RSI 48; 60d momentum -39.3%. Realised vol 119%; the vol-target + per-pair cap set the final size."
     },
     "SPY": {
-      "weight": -0.0347,
-      "tilt": -0.3871,
+      "weight": -0.1333,
+      "tilt": -0.3878,
       "regime": "trending",
       "agents": {
-        "trend": -0.379,
+        "trend": -0.38,
         "breakout": -1.0,
         "meanrev": -0.0,
-        "momentum": -0.907,
+        "momentum": -0.922,
         "carry": 0.0
       },
       "indicators": {
-        "price": 740.22998,
-        "ema_fast": 724.38215,
-        "ema_slow": 738.05304,
-        "adx": 23.03304,
-        "rsi": 57.84277,
-        "roc": -0.03508,
-        "bb_z": 1.12489,
+        "price": 738.58002,
+        "ema_fast": 724.22501,
+        "ema_slow": 738.02037,
+        "adx": 22.90669,
+        "rsi": 56.90351,
+        "roc": -0.03723,
+        "bb_z": 1.03702,
         "donchian_hi": 776.88707,
         "donchian_lo": 684.51824,
-        "ann_vol": 0.26191
+        "ann_vol": 0.26196
       },
-      "text": "SHORT SPY at 740.23, sized to 3% of equity (signed weight -0.03). Net ensemble tilt -0.39. Driven by: Breakout -1.00, Momentum -0.91, Trend -0.38. Evidence: EMA20 is below EMA100 (ADX 23, trending); RSI 58; 60d momentum -3.5%; price +1.1\u03c3 from its Bollinger mean. Realised vol 26%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT SPY at 738.58, sized to 13% of equity (signed weight -0.13). Net ensemble tilt -0.39. Driven by: Breakout -1.00, Momentum -0.92, Trend -0.38. Evidence: EMA20 is below EMA100 (ADX 23, trending); RSI 57; 60d momentum -3.7%; price +1.0\u03c3 from its Bollinger mean. Realised vol 26%; the vol-target + per-pair cap set the final size."
     },
     "QQQ": {
-      "weight": -0.0042,
-      "tilt": -0.0467,
+      "weight": -0.1134,
+      "tilt": -0.3298,
       "regime": "ranging",
       "agents": {
         "trend": -0.0,
         "breakout": -1.0,
-        "meanrev": -0.337,
+        "meanrev": -0.315,
         "momentum": -0.998,
         "carry": 0.0
       },
       "indicators": {
-        "price": 680.84003,
-        "ema_fast": 662.30748,
-        "ema_slow": 682.36507,
-        "adx": 19.60329,
-        "rsi": 57.2666,
-        "roc": -0.09012,
-        "bb_z": 1.2709,
+        "price": 678.66998,
+        "ema_fast": 662.1008,
+        "ema_slow": 682.3221,
+        "adx": 19.15456,
+        "rsi": 56.35007,
+        "roc": -0.09302,
+        "bb_z": 1.16674,
         "donchian_hi": 751.55843,
         "donchian_lo": 605.17385,
-        "ann_vol": 0.37944
+        "ann_vol": 0.37958
       },
-      "text": "SHORT QQQ at 680.84, sized to 0% of equity (signed weight -0.00). Net ensemble tilt -0.05. Driven by: Breakout -1.00, Momentum -1.00, Mean-reversion -0.34. Evidence: EMA20 is below EMA100 (ADX 20, ranging); RSI 57; 60d momentum -9.0%; price +1.3\u03c3 from its Bollinger mean. Realised vol 38%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT QQQ at 678.67, sized to 11% of equity (signed weight -0.11). Net ensemble tilt -0.33. Driven by: Breakout -1.00, Momentum -1.00, Mean-reversion -0.32. Evidence: EMA20 is below EMA100 (ADX 19, ranging); RSI 56; 60d momentum -9.3%; price +1.2\u03c3 from its Bollinger mean. Realised vol 38%; the vol-target + per-pair cap set the final size."
     },
     "TLT": {
-      "weight": 0.0041,
+      "weight": 0.0159,
       "tilt": 0.0461,
       "regime": "ranging",
       "agents": {
@@ -3207,7 +3366,7 @@
         "price": 79.67,
         "ema_fast": 80.33643,
         "ema_slow": 80.37815,
-        "adx": 13.48772,
+        "adx": 13.75011,
         "rsi": 42.64453,
         "roc": 0.04094,
         "bb_z": -0.93095,
@@ -3215,187 +3374,180 @@
         "donchian_lo": 76.54661,
         "ann_vol": 0.10533
       },
-      "text": "LONG TLT at 79.67, sized to 0% of equity (signed weight +0.00). Net ensemble tilt +0.05. Driven by: Momentum +0.96, Mean-reversion +0.26. Leaning against: breakout -1.00. Evidence: EMA20 is below EMA100 (ADX 13, ranging); RSI 43; 60d momentum +4.1%. Realised vol 11%; the vol-target + per-pair cap set the final size."
+      "text": "LONG TLT at 79.67, sized to 2% of equity (signed weight +0.02). Net ensemble tilt +0.05. Driven by: Momentum +0.96, Mean-reversion +0.26. Leaning against: breakout -1.00. Evidence: EMA20 is below EMA100 (ADX 14, ranging); RSI 43; 60d momentum +4.1%. Realised vol 11%; the vol-target + per-pair cap set the final size."
     },
     "IEF": {
-      "weight": 0.0,
-      "tilt": 0.0005,
+      "weight": 0.0002,
+      "tilt": 0.0006,
       "regime": "ranging",
       "agents": {
         "trend": 0.0,
         "breakout": -1.0,
-        "meanrev": 0.074,
-        "momentum": 0.95,
+        "meanrev": 0.08,
+        "momentum": 0.949,
         "carry": 0.0
       },
       "indicators": {
-        "price": 90.73,
-        "ema_fast": 90.85041,
-        "ema_slow": 90.60076,
-        "adx": 13.61865,
-        "rsi": 48.94279,
-        "roc": 0.02953,
-        "bb_z": -0.24776,
+        "price": 90.72,
+        "ema_fast": 90.84946,
+        "ema_slow": 90.60057,
+        "adx": 13.81151,
+        "rsi": 48.77278,
+        "roc": 0.02941,
+        "bb_z": -0.26734,
         "donchian_hi": 91.88216,
-        "donchian_lo": 88.03869,
-        "ann_vol": 0.05608
+        "donchian_lo": 88.0387,
+        "ann_vol": 0.05609
       },
-      "text": "LONG IEF at 90.73, sized to 0% of equity (signed weight +0.00). Net ensemble tilt +0.00. Driven by: Momentum +0.95, Mean-reversion +0.07. Leaning against: breakout -1.00. Evidence: EMA20 is above EMA100 (ADX 14, ranging); RSI 49; 60d momentum +3.0%. Realised vol 6%; the vol-target + per-pair cap set the final size."
+      "text": "LONG IEF at 90.72, sized to 0% of equity (signed weight +0.00). Net ensemble tilt +0.00. Driven by: Momentum +0.95, Mean-reversion +0.08. Leaning against: breakout -1.00. Evidence: EMA20 is above EMA100 (ADX 14, ranging); RSI 49; 60d momentum +2.9%. Realised vol 6%; the vol-target + per-pair cap set the final size."
     },
     "AGG": {
-      "weight": 0.0028,
-      "tilt": 0.0314,
+      "weight": 0.0002,
+      "tilt": 0.0006,
       "regime": "ranging",
       "agents": {
         "trend": 0.0,
         "breakout": -1.0,
-        "meanrev": 0.037,
-        "momentum": 0.956,
+        "meanrev": 0.077,
+        "momentum": 0.952,
         "carry": 0.0
       },
       "indicators": {
-        "price": 95.39,
-        "ema_fast": 95.43962,
-        "ema_slow": 95.21888,
-        "adx": 12.67969,
-        "rsi": 49.99565,
-        "roc": 0.02317,
-        "bb_z": -0.12316,
+        "price": 95.34,
+        "ema_fast": 95.43486,
+        "ema_slow": 95.21789,
+        "adx": 12.67338,
+        "rsi": 48.84166,
+        "roc": 0.02263,
+        "bb_z": -0.25653,
         "donchian_hi": 96.16629,
         "donchian_lo": 93.23987,
-        "ann_vol": 0.03978
+        "ann_vol": 0.03985
       },
-      "text": "LONG AGG at 95.39, sized to 0% of equity (signed weight +0.00). Net ensemble tilt +0.03. Driven by: Momentum +0.96. Leaning against: breakout -1.00. Evidence: EMA20 is above EMA100 (ADX 13, ranging); RSI 50; 60d momentum +2.3%. Realised vol 4%; the vol-target + per-pair cap set the final size."
+      "text": "LONG AGG at 95.34, sized to 0% of equity (signed weight +0.00). Net ensemble tilt +0.00. Driven by: Momentum +0.95, Mean-reversion +0.08. Leaning against: breakout -1.00. Evidence: EMA20 is above EMA100 (ADX 13, ranging); RSI 49; 60d momentum +2.3%. Realised vol 4%; the vol-target + per-pair cap set the final size."
     },
     "SHY": {
-      "weight": 0.0705,
-      "tilt": 0.7865,
+      "weight": 0.25,
+      "tilt": 0.776,
       "regime": "trending",
       "agents": {
-        "trend": 0.812,
+        "trend": 0.802,
         "breakout": 1.0,
         "meanrev": -0.0,
-        "momentum": 0.988,
+        "momentum": 0.987,
         "carry": 0.0
       },
       "indicators": {
-        "price": 81.13,
-        "ema_fast": 81.06531,
-        "ema_slow": 80.75827,
-        "adx": 20.75173,
-        "rsi": 57.84537,
-        "roc": 0.01053,
-        "bb_z": 0.66951,
+        "price": 81.12,
+        "ema_fast": 81.06436,
+        "ema_slow": 80.75807,
+        "adx": 22.21386,
+        "rsi": 56.99154,
+        "roc": 0.0104,
+        "bb_z": 0.58986,
         "donchian_hi": 81.29334,
         "donchian_lo": 80.26512,
-        "ann_vol": 0.01453
+        "ann_vol": 0.01455
       },
-      "text": "LONG SHY at 81.13, sized to 7% of equity (signed weight +0.07). Net ensemble tilt +0.79. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.81. Evidence: EMA20 is above EMA100 (ADX 21, trending); RSI 58; 60d momentum +1.1%. Realised vol 1%; the vol-target + per-pair cap set the final size."
+      "text": "LONG SHY at 81.12, sized to 25% of equity (signed weight +0.25). Net ensemble tilt +0.78. Driven by: Breakout +1.00, Momentum +0.99, Trend +0.80. Evidence: EMA20 is above EMA100 (ADX 22, trending); RSI 57; 60d momentum +1.0%. Realised vol 1%; the vol-target + per-pair cap set the final size."
     },
     "AUDUSD": {
-      "weight": -0.0729,
-      "tilt": -0.8129,
+      "weight": -0.25,
+      "tilt": -0.8142,
       "regime": "trending",
       "agents": {
-        "trend": -0.924,
+        "trend": -0.929,
         "breakout": -1.0,
         "meanrev": 0.0,
         "momentum": -1.0,
         "carry": 0.175
       },
       "indicators": {
-        "price": 0.65257,
-        "ema_fast": 0.6544,
-        "ema_slow": 0.68149,
+        "price": 0.651,
+        "ema_fast": 0.65425,
+        "ema_slow": 0.68146,
         "adx": 53.50522,
-        "rsi": 42.15942,
-        "roc": -0.05816,
-        "bb_z": -0.13123,
+        "rsi": 39.67334,
+        "roc": -0.06043,
+        "bb_z": -0.32551,
         "donchian_hi": 0.70678,
         "donchian_lo": 0.63771,
-        "ann_vol": 0.08038
+        "ann_vol": 0.0794
       },
-      "text": "SHORT AUDUSD at 0.65257, sized to 7% of equity (signed weight -0.07). Net ensemble tilt -0.81. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.92. Leaning against: carry +0.17. Evidence: EMA20 is below EMA100 (ADX 54, trending); RSI 42; 60d momentum -5.8%. Realised vol 8%; the vol-target + per-pair cap set the final size."
+      "text": "SHORT AUDUSD at 0.651, sized to 25% of equity (signed weight -0.25). Net ensemble tilt -0.81. Driven by: Breakout -1.00, Momentum -1.00, Trend -0.93. Leaning against: carry +0.17. Evidence: EMA20 is below EMA100 (ADX 54, trending); RSI 40; 60d momentum -6.0%. Realised vol 8%; the vol-target + per-pair cap set the final size."
     }
   },
   "daily": {
-    "date": "2026-12-25",
-    "start_equity": 9893.98,
-    "end_equity": 9888.96,
-    "pnl_pct": -0.000287,
+    "date": "2026-12-28",
+    "start_equity": 9888.96,
+    "end_equity": 9889.68,
+    "pnl_pct": 0.000257,
     "carry_pct": -1.3e-05,
-    "cost_pct": -0.000208,
-    "net_pct": -0.000508,
-    "net_aud": -5.03,
+    "cost_pct": -0.000172,
+    "net_pct": 7.3e-05,
+    "net_aud": 0.72,
     "by_pair": [
       {
         "pair": "AUDUSD",
-        "weight": -0.2444,
-        "move": 0.001175,
-        "fx": -0.001173,
-        "contrib": -0.000287
+        "weight": -0.0729,
+        "move": -0.002409,
+        "fx": 0.002415,
+        "contrib": 0.000176
+      },
+      {
+        "pair": "SPY",
+        "weight": -0.0347,
+        "move": -0.002229,
+        "fx": 0.002415,
+        "contrib": 7.8e-05
+      },
+      {
+        "pair": "MSFT",
+        "weight": -0.0031,
+        "move": -0.006215,
+        "fx": 0.002415,
+        "contrib": 1.9e-05
+      },
+      {
+        "pair": "QQQ",
+        "weight": -0.0042,
+        "move": -0.003187,
+        "fx": 0.002415,
+        "contrib": 1.3e-05
+      },
+      {
+        "pair": "NVDA",
+        "weight": -0.0787,
+        "move": 0.000141,
+        "fx": 0.002415,
+        "contrib": -1.1e-05
+      },
+      {
+        "pair": "SHY",
+        "weight": 0.0705,
+        "move": -0.000123,
+        "fx": 0.002415,
+        "contrib": -9e-06
+      },
+      {
+        "pair": "AAPL",
+        "weight": 0.0016,
+        "move": -0.005526,
+        "fx": 0.002415,
+        "contrib": -9e-06
+      },
+      {
+        "pair": "AGG",
+        "weight": 0.0001,
+        "move": -0.000524,
+        "fx": 0.002415,
+        "contrib": -0.0
       },
       {
         "pair": "TLT",
         "weight": 0.0208,
         "move": 0.0,
-        "fx": -0.001173,
-        "contrib": 0.0
-      },
-      {
-        "pair": "NVDA",
-        "weight": -0.0388,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": -0.0
-      },
-      {
-        "pair": "MSFT",
-        "weight": -0.0031,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": -0.0
-      },
-      {
-        "pair": "SHY",
-        "weight": 0.2406,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": 0.0
-      },
-      {
-        "pair": "SPY",
-        "weight": -0.1272,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": -0.0
-      },
-      {
-        "pair": "IEF",
-        "weight": 0.0233,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": 0.0
-      },
-      {
-        "pair": "QQQ",
-        "weight": -0.115,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": -0.0
-      },
-      {
-        "pair": "AAPL",
-        "weight": 0.0016,
-        "move": 0.0,
-        "fx": -0.001173,
-        "contrib": 0.0
-      },
-      {
-        "pair": "AGG",
-        "weight": 0.0001,
-        "move": 0.0,
-        "fx": -0.001173,
+        "fx": 0.002415,
         "contrib": 0.0
       }
     ],
